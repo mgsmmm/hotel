@@ -1,181 +1,228 @@
 import { createRecord, updateRecord } from "../services/db.js";
 
-const ROOM_PREVIEWS = {
-  "Standard Room": {
-    tierLevel: 1,
-    image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-slate-800 via-slate-900 to-zinc-950",
-    frameClass: "ring-1 ring-slate-700/80",
-    badge: "Tier 1 • Cozy Essentials",
-    specs: "1 Queen Bed • Up to 2 Guests • 24 sqm",
-    amenities: ["Free Wi-Fi", "Smart TV", "Air Conditioning", "En-suite Shower"]
+const BUILDING_FLOORS = [
+  {
+    floor: 8,
+    label: "F8 • Suites (1-Bed, Exec & Presidential)",
+    tierKey: "Suite",
+    widthClass: "w-full",
+    heightClass: "h-11",
+    accentClass: "from-amber-400/35 via-yellow-500/25 to-amber-300/35 border-amber-300/70 text-amber-200",
+    baseRate: 9500,
+    rateRange: "₱9,500 – ₱18,000 / night",
+    areaLabel: "68 – 130 sqm • Top-Floor Suites",
+    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
+    amenities: ["Private Living & Dining", "Skyline Views", "VIP Butler / Lounge", "Luxury Bath"]
   },
-  "Superior Room": {
-    tierLevel: 2,
-    image: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-sky-950 via-slate-900 to-slate-950",
-    frameClass: "ring-1 ring-sky-500/25",
-    badge: "Tier 2 • Refined Comfort",
-    specs: "1 King or 2 Twin Beds • Up to 2 Guests • 28 sqm",
-    amenities: ["City View", "Mini Fridge", "Coffee & Tea Set", "Work Desk"]
-  },
-  "Deluxe Room": {
-    tierLevel: 3,
-    image: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-cyan-950 via-slate-900 to-indigo-950",
-    frameClass: "ring-1 ring-cyan-400/35 shadow-lg shadow-cyan-950/40",
-    badge: "Tier 3 • Elevated Views",
-    specs: "1 King Bed • Up to 2 Guests • 34 sqm",
-    amenities: ["Panoramic Window", "Rain Shower", "Plush Bathrobes", "Espresso Machine"]
-  },
-  "Executive / Club Room": {
-    tierLevel: 4,
-    image: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-indigo-950 via-slate-900 to-amber-950/60",
-    frameClass: "ring-1 ring-indigo-400/40 shadow-lg shadow-indigo-950/50",
-    badge: "Tier 4 • Club Lounge Privileges",
-    specs: "1 King Bed • Up to 2 Guests • 40 sqm",
-    amenities: ["Executive Lounge", "Free Breakfast", "Evening Cocktails", "Dedicated Workspace"]
-  },
-  "Family Room": {
-    tierLevel: 5,
-    image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-teal-950 via-slate-900 to-sky-950",
-    frameClass: "ring-1 ring-teal-400/45 shadow-xl shadow-teal-950/40",
-    badge: "Tier 5 • Generous Family Space",
-    specs: "2 Queen Beds • Up to 4 Guests • 46 sqm",
-    amenities: ["2 Queen Beds", "Kid-Friendly Space", "Large Smart TV", "Mini Bar"]
-  },
-  "Junior Suite / Studio": {
-    tierLevel: 6,
+  {
+    floor: 7,
+    label: "F7 • Junior Suite / Studio",
+    tierKey: "Junior Suite / Studio",
+    widthClass: "w-[94%]",
+    heightClass: "h-10",
+    accentClass: "from-amber-500/25 via-orange-500/15 to-amber-500/25 border-amber-400/50 text-amber-300",
+    baseRate: 6800,
+    rateRange: "₱6,800 / night",
+    areaLabel: "54 sqm • Lounge + Kitchenette",
     image: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1000&q=80",
-    gradientFallback: "from-amber-950/80 via-slate-900 to-stone-950",
-    frameClass: "ring-1 ring-amber-400/45 shadow-xl shadow-amber-950/40",
-    badge: "Tier 6 • Lounge & Kitchenette",
-    specs: "1 King Bed + Sofa Lounge • Up to 3 Guests • 54 sqm",
     amenities: ["Sitting Lounge", "Compact Kitchenette", "Soaking Tub", "Smart Lighting"]
   },
-  "One-Bedroom Suite": {
-    tierLevel: 7,
-    image: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1100&q=80",
-    gradientFallback: "from-amber-900/70 via-neutral-900 to-sky-950",
-    frameClass: "ring-1 ring-amber-300/55 shadow-xl shadow-amber-900/40",
-    badge: "Tier 7 • Private Living & Bedroom",
-    specs: "1 King Bedroom + Living Area • Up to 3 Guests • 68 sqm",
-    amenities: ["Private Living Room", "Dining Nook", "Walk-In Closet", "Bathtub & Rain Shower"]
+  {
+    floor: 6,
+    label: "F6 • Family Room",
+    tierKey: "Family Room",
+    widthClass: "w-[88%]",
+    heightClass: "h-9",
+    accentClass: "from-teal-500/25 via-emerald-500/15 to-teal-500/25 border-teal-400/50 text-teal-200",
+    baseRate: 5500,
+    rateRange: "₱5,500 / night",
+    areaLabel: "46 sqm • Multi-Bed Family Layout",
+    image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["2 Queen Beds", "Up to 4 Guests", "Spacious Layout", "Mini Bar"]
   },
-  "Executive Suite": {
-    tierLevel: 8,
-    image: "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=80",
-    gradientFallback: "from-yellow-900/60 via-slate-900 to-amber-950",
-    frameClass: "ring-2 ring-amber-400/60 shadow-2xl shadow-amber-900/50",
-    badge: "Tier 8 • Signature Corner Suite",
-    specs: "1 King Bedroom + Conference Lounge • Up to 4 Guests • 85 sqm",
-    amenities: ["Corner Skyline View", "Club Lounge Access", "Guest Powder Room", "Bar Counter"]
+  {
+    floor: 5,
+    label: "F5 • Executive / Club Room",
+    tierKey: "Executive / Club Room",
+    widthClass: "w-[82%]",
+    heightClass: "h-9",
+    accentClass: "from-indigo-500/25 via-sky-500/15 to-indigo-500/25 border-indigo-400/50 text-indigo-200",
+    baseRate: 4800,
+    rateRange: "₱4,800 / night",
+    areaLabel: "40 sqm • Club Lounge Access",
+    image: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["Executive Lounge", "Free Breakfast", "Work Desk", "Evening Snacks"]
   },
-  "Presidential Suite": {
-    tierLevel: 9,
-    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=80",
-    gradientFallback: "from-amber-700/50 via-stone-900 to-amber-950",
-    frameClass: "ring-2 ring-amber-300/80 shadow-2xl shadow-amber-500/20",
-    badge: "Tier 9 • Flagship Presidential Residence",
-    specs: "Master King + Private Dining & Lounge • Up to 4 Guests • 130 sqm",
-    amenities: ["360° City Panorama", "Private Dining Room", "Jacuzzi Tub", "24/7 Butler Service"]
+  {
+    floor: 4,
+    label: "F4 • Deluxe Room",
+    tierKey: "Deluxe Room",
+    widthClass: "w-[76%]",
+    heightClass: "h-8",
+    accentClass: "from-cyan-500/25 via-sky-500/15 to-cyan-500/25 border-cyan-400/45 text-cyan-200",
+    baseRate: 3800,
+    rateRange: "₱3,800 / night",
+    areaLabel: "34 sqm • Higher-Floor Views",
+    image: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["City / Garden View", "King Comfort", "Rain Shower", "Coffee Setup"]
+  },
+  {
+    floor: 3,
+    label: "F3 • Superior Room",
+    tierKey: "Superior Room",
+    widthClass: "w-[70%]",
+    heightClass: "h-8",
+    accentClass: "from-sky-500/20 via-blue-500/10 to-sky-500/20 border-sky-400/40 text-sky-200",
+    baseRate: 3200,
+    rateRange: "₱3,200 / night",
+    areaLabel: "28 sqm • Upgraded Comfort",
+    image: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["Refined Interior", "Free Wi-Fi", "Smart TV", "Work Desk"]
+  },
+  {
+    floor: 2,
+    label: "F2 • Standard Room",
+    tierKey: "Standard Room",
+    widthClass: "w-[64%]",
+    heightClass: "h-8",
+    accentClass: "from-slate-700/45 via-slate-800/40 to-slate-700/45 border-slate-600 text-slate-200",
+    baseRate: 2500,
+    rateRange: "₱2,500 / night",
+    areaLabel: "24 sqm • Essential Comfort",
+    image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["Free Wi-Fi", "Air Conditioning", "Smart TV", "En-suite Bath"]
+  },
+  {
+    floor: 1,
+    label: "F1 • Standard Room",
+    tierKey: "Standard Room",
+    widthClass: "w-[60%]",
+    heightClass: "h-8",
+    accentClass: "from-slate-700/45 via-slate-800/40 to-slate-700/45 border-slate-600 text-slate-200",
+    baseRate: 2500,
+    rateRange: "₱2,500 / night",
+    areaLabel: "24 sqm • Ground / Lower Tier",
+    image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
+    amenities: ["Free Wi-Fi", "Air Conditioning", "Smart TV", "En-suite Bath"]
   }
-};
+];
 
-function getRoomPreview(room) {
-  if (!room) {
-    return {
-      tierLevel: 1,
-      image: ROOM_PREVIEWS["Standard Room"].image,
-      gradientFallback: ROOM_PREVIEWS["Standard Room"].gradientFallback,
-      frameClass: ROOM_PREVIEWS["Standard Room"].frameClass,
-      badge: "Unavailable",
-      specs: "No rooms currently open",
-      amenities: []
-    };
-  }
-  return (
-    ROOM_PREVIEWS[room.subTier] ||
-    ROOM_PREVIEWS[room.type] ||
-    ROOM_PREVIEWS["Standard Room"]
-  );
+function getFloorMetaForRoom(room, rooms) {
+  if (!room) return BUILDING_FLOORS[BUILDING_FLOORS.length - 1];
+  const floorNum = Number(room.floor || String(room.roomNumber || "101")[0]);
+  const exactFloor = BUILDING_FLOORS.find((f) => f.floor === floorNum);
+  const tierRooms = rooms.filter((r) => r.type === room.type);
+  const minRate = tierRooms.length ? Math.min(...tierRooms.map((r) => Number(r.rate))) : Number(room.rate);
+  const maxRate = tierRooms.length ? Math.max(...tierRooms.map((r) => Number(r.rate))) : Number(room.rate);
+
+  const meta = exactFloor || BUILDING_FLOORS.find((f) => f.tierKey === room.type) || BUILDING_FLOORS[BUILDING_FLOORS.length - 1];
+  return {
+    ...meta,
+    rateRange:
+      minRate === maxRate
+        ? `₱${minRate.toLocaleString()} / night`
+        : `₱${minRate.toLocaleString()} – ₱${maxRate.toLocaleString()} / night`
+  };
 }
 
-function renderTierStars(level) {
-  const count = Math.min(5, Math.max(1, Math.ceil(level / 2)));
-  return `<span class="text-amber-300 tracking-wider text-xs" title="Tier ${level} of 9">${"★".repeat(count)}${"☆".repeat(5 - count)}</span>`;
-}
+function buildBuildingPreviewHtml(room, rooms, availableRooms, currency) {
+  const activeMeta = getFloorMetaForRoom(room, rooms);
+  const title = room ? room.subTier || room.type : "Select an Available Room";
 
-function buildRightPreviewCardHtml(room, currency) {
-  if (!room) {
+  const buildingStackHtml = BUILDING_FLOORS.map((f) => {
+    const isSelectedFloor = room && Number(room.floor || String(room.roomNumber)[0]) === f.floor;
+    const floorAvailableCount = availableRooms.filter(
+      (r) => Number(r.floor || String(r.roomNumber)[0]) === f.floor
+    ).length;
+
     return `
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
-        <h3 class="text-base font-bold text-white">Room Category Preview</h3>
-        <p class="text-xs text-slate-400 mt-1">No rooms available to preview right now.</p>
+      <div class="flex flex-col items-center">
+        <button
+          type="button"
+          data-select-floor="${f.floor}"
+          title="${f.label} • ${f.areaLabel} • ${f.rateRange}"
+          class="${f.widthClass} ${f.heightClass} rounded-lg bg-gradient-to-r ${f.accentClass} border transition-all duration-200 px-2.5 flex items-center justify-between gap-2 cursor-pointer ${
+            isSelectedFloor
+              ? "ring-2 ring-white scale-[1.02] shadow-lg"
+              : "opacity-80 hover:opacity-100"
+          }"
+        >
+          <span class="text-[10px] font-bold truncate">F${f.floor} • ${f.tierKey}</span>
+          <span class="text-[10px] font-mono shrink-0">${currency}${f.baseRate.toLocaleString()}</span>
+        </button>
+        <span class="text-[9px] text-slate-500 mt-0.5">${floorAvailableCount} open</span>
       </div>
     `;
-  }
-
-  const preview = getRoomPreview(room);
-  const title = room.subTier || room.type;
-  const imgHeightClass =
-    preview.tierLevel >= 8 ? "min-h-[250px]" : preview.tierLevel >= 6 ? "min-h-[225px]" : "min-h-[195px]";
-  const zoomClass = `scale-[${(1 + (preview.tierLevel - 1) * 0.012).toFixed(3)}]`;
+  }).join("");
 
   return `
-    <div class="bg-panel border border-slate-800 rounded-2xl overflow-hidden shadow-xl ${preview.frameClass} transition-all duration-300">
-      <div class="grid grid-cols-1 md:grid-cols-12">
-        <div class="md:col-span-6 relative ${imgHeightClass} overflow-hidden bg-slate-900 group">
-          <img
-            src="${preview.image}"
-            alt="${title} interior"
-            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
-            class="h-full w-full object-cover ${zoomClass} group-hover:scale-105 transition duration-500"
-          />
-          <div class="hidden h-full w-full bg-gradient-to-br ${preview.gradientFallback} flex items-center justify-center p-4 text-center">
-            <div>
-              <p class="text-sm font-bold text-white">${title}</p>
-              <p class="text-[11px] text-sky-300 mt-0.5">${preview.specs}</p>
-            </div>
+    <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+        <div>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">Building Tier Elevation</span>
+          <h3 class="text-base font-bold text-white">Higher Floors = Larger Rooms & Higher Rates</h3>
+        </div>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-obsidian border border-slate-700 text-amber-300">
+          ${room ? `Floor ${room.floor || String(room.roomNumber)[0]} • ${title}` : "No Room Selected"}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <!-- Left: Stepped Hotel Building Visual (Floor 8 at top down to Floor 1 at base) -->
+        <div class="md:col-span-5 bg-obsidian/80 border border-slate-800 rounded-xl p-3.5">
+          <div class="flex items-center justify-between text-[10px] text-slate-400 mb-2 px-1">
+            <span>▲ Penthouse / Suites</span>
+            <span>Click floor</span>
           </div>
 
-          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent"></div>
+          <!-- Roof Cap -->
+          <div class="mx-auto w-[62%] h-2.5 rounded-t-md bg-gradient-to-r from-amber-500/40 via-sky-400/40 to-amber-500/40 border-x border-t border-slate-600 mb-1"></div>
 
-          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-amber-200 border border-amber-400/35 backdrop-blur-sm">
-            ${preview.badge}
-          </span>
-
-          <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
-            ${renderTierStars(preview.tierLevel)}
-            <span class="text-[10px] font-medium text-slate-200 bg-slate-950/75 px-2 py-0.5 rounded">
-              Floor ${room.floor || String(room.roomNumber)[0]}
-            </span>
+          <!-- Stepped Floors -->
+          <div class="space-y-1.5">
+            ${buildingStackHtml}
           </div>
+
+          <!-- Ground Foundation -->
+          <div class="mt-2 h-2.5 w-full rounded bg-slate-800 border border-slate-700"></div>
         </div>
 
-        <div class="md:col-span-6 p-5 flex flex-col justify-between gap-3 bg-gradient-to-b from-panel to-obsidian/40">
-          <div>
-            <div class="flex items-start justify-between gap-2">
+        <!-- Right: Selected Floor & Room Visual Preview -->
+        <div class="md:col-span-7 space-y-3">
+          <div class="relative h-44 w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
+            <img
+              src="${activeMeta.image}"
+              alt="${title} interior"
+              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              class="h-full w-full object-cover"
+            />
+            <div class="hidden h-full w-full bg-gradient-to-br from-sky-900/60 via-slate-900 to-indigo-950 flex items-center justify-center p-4 text-center">
               <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Showcase</p>
-                <h3 class="text-base font-bold text-white mt-0.5">Room ${room.roomNumber} — ${title}</h3>
+                <p class="text-sm font-bold text-white">${title}</p>
+                <p class="text-[11px] text-sky-300 mt-0.5">${activeMeta.areaLabel}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-xs font-bold text-amber-300 shrink-0">
-                ${currency}${Number(room.rate).toLocaleString()} / night
+            </div>
+            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent"></div>
+            <div class="absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2">
+              <div>
+                <p class="text-xs font-bold text-white">${room ? `Room ${room.roomNumber} — ${title}` : activeMeta.label}</p>
+                <p class="text-[11px] text-sky-300">${activeMeta.areaLabel}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-amber-400/40 text-xs font-bold text-amber-300 shrink-0">
+                ${room ? `${currency}${Number(room.rate).toLocaleString()} / night` : activeMeta.rateRange}
               </span>
             </div>
-
-            <p class="text-xs text-slate-400 mt-1.5 font-medium">${preview.specs}</p>
-            <p class="text-xs text-slate-300 mt-2 leading-relaxed">${room.description || ""}</p>
           </div>
 
-          <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
-            ${preview.amenities
+          <p class="text-xs text-slate-300 leading-relaxed">
+            ${room?.description || "Select any floor on the building or room in the dropdown to inspect size, rate, and amenities."}
+          </p>
+
+          <div class="flex flex-wrap gap-1.5">
+            ${activeMeta.amenities
               .map(
-                (item) =>
-                  `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-700/80 text-[10px] font-medium text-sky-200">${item}</span>`
+                (a) =>
+                  `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-800 text-[10px] font-medium text-sky-200">${a}</span>`
               )
               .join("")}
           </div>
@@ -222,7 +269,7 @@ export function renderGuestPortal(container, state) {
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and enter your contact details.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select a floor or room to see how tiers scale up in size and price.</p>
 
         <form id="guest-book-form" class="space-y-4">
           <div>
@@ -290,10 +337,10 @@ export function renderGuestPortal(container, state) {
         </form>
       </div>
 
-      <!-- Right Column: Tier-Escalating Room Showcase + Active Bookings & Billing -->
+      <!-- Right Column: Building Elevation + Active Bookings & Billing -->
       <div class="lg:col-span-7 space-y-5">
-        <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(availableRooms[0], currency)}
+        <div id="right-building-preview">
+          ${buildBuildingPreviewHtml(availableRooms[0], rooms, availableRooms, currency)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -356,17 +403,41 @@ export function renderGuestPortal(container, state) {
     </div>
   `;
 
-  const roomSelect = document.getElementById("gb-room");
-  const descPreview = document.getElementById("selected-room-desc");
-  const rightPreview = document.getElementById("right-room-preview");
+  function bindBuildingEvents() {
+    const roomSelect = document.getElementById("gb-room");
+    const descPreview = document.getElementById("selected-room-desc");
+    const rightPreview = document.getElementById("right-building-preview");
 
-  if (roomSelect) {
-    roomSelect.onchange = () => {
-      const selected = availableRooms.find((r) => r.id === roomSelect.value);
+    const updateForRoomId = (id) => {
+      const selected = availableRooms.find((r) => r.id === id) || null;
+      if (roomSelect && selected) roomSelect.value = selected.id;
       if (descPreview) descPreview.textContent = selected?.description || "";
-      if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency);
+      if (rightPreview) {
+        rightPreview.innerHTML = buildBuildingPreviewHtml(selected, rooms, availableRooms, currency);
+        bindBuildingEvents();
+      }
     };
+
+    if (roomSelect) {
+      roomSelect.onchange = (e) => updateForRoomId(e.target.value);
+    }
+
+    rightPreview?.querySelectorAll("[data-select-floor]").forEach((btn) => {
+      btn.onclick = () => {
+        const floorNum = Number(btn.dataset.selectFloor);
+        const match = availableRooms.find(
+          (r) => Number(r.floor || String(r.roomNumber)[0]) === floorNum
+        );
+        if (match) {
+          updateForRoomId(match.id);
+        } else {
+          alert(`All available rooms on Floor ${floorNum} are currently booked or check another floor.`);
+        }
+      };
+    });
   }
+
+  bindBuildingEvents();
 
   document.getElementById("guest-book-form").onsubmit = async (e) => {
     e.preventDefault();
