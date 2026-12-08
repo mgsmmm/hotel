@@ -8,7 +8,7 @@ import {
   updateDoc,
   deleteDoc,
   onSnapshot
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+} from "[https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js](https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js)";
 
 const LOCAL_PREFIX = "hotelos_";
 
@@ -22,63 +22,13 @@ const SEED_DATA = {
     { id: "r203", roomNumber: "203", type: "Suite", rate: 6200, status: "maintenance", rush: false, assignedTo: "Maria Santos" }
   ],
   bookings: [
-    {
-      id: "b1",
-      roomId: "r102",
-      roomNumber: "102",
-      guestName: "Carlos Mendoza",
-      guestPhone: "0917-555-0102",
-      checkIn: "2026-12-07",
-      checkOut: "2026-12-10",
-      nights: 3,
-      status: "checked_in"
-    },
-    {
-      id: "b2",
-      roomId: "r202",
-      roomNumber: "202",
-      guestName: "Elena Reyes",
-      guestPhone: "0918-555-0202",
-      checkIn: "2026-12-08",
-      checkOut: "2026-12-09",
-      nights: 1,
-      status: "checked_in"
-    }
+    { id: "b1", roomId: "r102", roomNumber: "102", guestName: "Carlos Mendoza", guestPhone: "0917-555-0102", checkIn: "2026-12-07", checkOut: "2026-12-10", nights: 3, status: "checked_in" },
+    { id: "b2", roomId: "r202", roomNumber: "202", guestName: "Elena Reyes", guestPhone: "0918-555-0202", checkIn: "2026-12-08", checkOut: "2026-12-09", nights: 1, status: "checked_in" }
   ],
   folio_items: [
-    {
-      id: "f1",
-      bookingId: "b1",
-      roomNumber: "102",
-      description: "Room Charge (3 Nights @ ₱2,500)",
-      amount: 7500,
-      category: "room_charge",
-      addedBy: "Front Desk",
-      voided: false,
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: "f2",
-      bookingId: "b1",
-      roomNumber: "102",
-      description: "Minibar: 2x Bottled Water & Snacks",
-      amount: 320,
-      category: "food_minibar",
-      addedBy: "Housekeeping (Maria)",
-      voided: false,
-      createdAt: new Date().toISOString()
-    },
-    {
-      id: "f3",
-      bookingId: "b2",
-      roomNumber: "202",
-      description: "Suite Rate (1 Night @ ₱6,200)",
-      amount: 6200,
-      category: "room_charge",
-      addedBy: "Front Desk",
-      voided: false,
-      createdAt: new Date().toISOString()
-    }
+    { id: "f1", bookingId: "b1", roomNumber: "102", description: "Room Charge (3 Nights @ ₱2,500)", amount: 7500, category: "room_charge", addedBy: "Front Desk", voided: false, createdAt: new Date().toISOString() },
+    { id: "f2", bookingId: "b1", roomNumber: "102", description: "Minibar: 2x Bottled Water & Snacks", amount: 320, category: "food_minibar", addedBy: "Housekeeping (Maria)", voided: false, createdAt: new Date().toISOString() },
+    { id: "f3", bookingId: "b2", roomNumber: "202", description: "Suite Rate (1 Night @ ₱6,200)", amount: 6200, category: "room_charge", addedBy: "Front Desk", voided: false, createdAt: new Date().toISOString() }
   ],
   payments: [],
   staff_users: [
@@ -147,10 +97,7 @@ export function subscribeCollection(colName, callback) {
 export async function createRecord(colName, data) {
   if (!isFirebaseConfigured) {
     const items = getLocalCollection(colName);
-    const newItem = {
-      id: "id_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-      ...data
-    };
+    const newItem = { id: "id_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), ...data };
     items.push(newItem);
     setLocalCollection(colName, items);
     return newItem;
@@ -161,9 +108,7 @@ export async function createRecord(colName, data) {
 
 export async function updateRecord(colName, id, updates) {
   if (!isFirebaseConfigured) {
-    const items = getLocalCollection(colName).map((item) =>
-      item.id === id ? { ...item, ...updates } : item
-    );
+    const items = getLocalCollection(colName).map((item) => (item.id === id ? { ...item, ...updates } : item));
     setLocalCollection(colName, items);
     return;
   }
