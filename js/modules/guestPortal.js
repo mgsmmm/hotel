@@ -1,5 +1,129 @@
 import { createRecord, updateRecord } from "../services/db.js";
 
+const ROOM_PREVIEWS = {
+  "Standard Room": {
+    image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=900&q=80",
+    badge: "Cozy & Essential",
+    specs: "1 Queen Bed • Up to 2 Guests • 24 sqm",
+    amenities: ["Free Wi-Fi", "Smart TV", "Air Conditioning", "En-suite Shower"]
+  },
+  "Superior Room": {
+    image: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=900&q=80",
+    badge: "Upgraded Comfort",
+    specs: "1 King or 2 Twin Beds • Up to 2 Guests • 28 sqm",
+    amenities: ["City View", "Mini Fridge", "Coffee & Tea Set", "Work Desk"]
+  },
+  "Deluxe Room": {
+    image: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=900&q=80",
+    badge: "High-Floor View",
+    specs: "1 King Bed • Up to 2 Guests • 34 sqm",
+    amenities: ["Panoramic Window", "Rain Shower", "Plush Bathrobes", "Espresso Machine"]
+  },
+  "Executive / Club Room": {
+    image: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=900&q=80",
+    badge: "Club Lounge Access",
+    specs: "1 King Bed • Up to 2 Guests • 40 sqm",
+    amenities: ["Executive Lounge", "Free Breakfast", "Evening Cocktails", "Dedicated Workspace"]
+  },
+  "Family Room": {
+    image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=900&q=80",
+    badge: "Spacious Multi-Bed",
+    specs: "2 Queen Beds • Up to 4 Guests • 46 sqm",
+    amenities: ["2 Queen Beds", "Kid-Friendly Space", "Large Smart TV", "Mini Bar"]
+  },
+  "Junior Suite / Studio": {
+    image: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=900&q=80",
+    badge: "Lounge + Kitchenette",
+    specs: "1 King Bed + Sofa Lounge • Up to 3 Guests • 54 sqm",
+    amenities: ["Sitting Lounge", "Compact Kitchenette", "Soaking Tub", "Smart Lighting"]
+  },
+  "One-Bedroom Suite": {
+    image: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=900&q=80",
+    badge: "Separate Living Room",
+    specs: "1 King Bedroom + Living Area • Up to 3 Guests • 68 sqm",
+    amenities: ["Private Living Room", "Dining Nook", "Walk-In Closet", "Bathtub & Rain Shower"]
+  },
+  "Executive Suite": {
+    image: "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=900&q=80",
+    badge: "Corner Luxury Suite",
+    specs: "1 King Bedroom + Conference Lounge • Up to 4 Guests • 85 sqm",
+    amenities: ["Corner Skyline View", "Club Lounge Access", "Guest Powder Room", "Bar Counter"]
+  },
+  "Presidential Suite": {
+    image: "https://images.unsplash.com/photo-1631049552057-403cdb8f0658?auto=format&fit=crop&w=900&q=80",
+    badge: "Flagship Top-Floor Suite",
+    specs: "Master King + Private Dining & Lounge • Up to 4 Guests • 130 sqm",
+    amenities: ["360° City Panorama", "Private Dining Room", "Jacuzzi Tub", "24/7 Butler Service"]
+  }
+};
+
+function getRoomPreview(room) {
+  if (!room) {
+    return {
+      image: ROOM_PREVIEWS["Standard Room"].image,
+      badge: "Unavailable",
+      specs: "No rooms currently open",
+      amenities: []
+    };
+  }
+  return (
+    ROOM_PREVIEWS[room.subTier] ||
+    ROOM_PREVIEWS[room.type] ||
+    ROOM_PREVIEWS["Standard Room"]
+  );
+}
+
+function buildPreviewHtml(room, currency) {
+  if (!room) {
+    return `<div class="p-4 text-xs text-slate-400">No rooms available to preview right now.</div>`;
+  }
+  const preview = getRoomPreview(room);
+  const title = room.subTier || room.type;
+
+  return `
+    <div class="relative h-44 w-full overflow-hidden bg-slate-900">
+      <img
+        src="${preview.image}"
+        alt="${title} preview"
+        onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+        class="h-full w-full object-cover transition duration-300"
+      />
+      <div class="hidden h-full w-full bg-gradient-to-br from-sky-900/60 via-slate-900 to-indigo-950 flex items-center justify-center p-4 text-center">
+        <div>
+          <p class="text-sm font-bold text-white">${title}</p>
+          <p class="text-[11px] text-sky-300 mt-0.5">${preview.specs}</p>
+        </div>
+      </div>
+
+      <div class="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent"></div>
+
+      <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-sky-300 border border-sky-400/30 backdrop-blur-sm">
+        ${preview.badge}
+      </span>
+      <span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500 text-slate-950">
+        ${currency}${Number(room.rate).toLocaleString()} / night
+      </span>
+
+      <div class="absolute bottom-2.5 left-3 right-3">
+        <p class="text-sm font-bold text-white leading-tight">Room ${room.roomNumber} • ${title}</p>
+        <p class="text-[11px] text-slate-300 mt-0.5">${preview.specs}</p>
+      </div>
+    </div>
+
+    <div class="p-3 space-y-2.5">
+      <p class="text-[11px] text-slate-300 leading-relaxed">${room.description || ""}</p>
+      <div class="flex flex-wrap gap-1.5">
+        ${preview.amenities
+          .map(
+            (item) =>
+              `<span class="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 text-[10px] font-medium text-sky-300">${item}</span>`
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
 export function renderGuestPortal(container, state) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -37,7 +161,7 @@ export function renderGuestPortal(container, state) {
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and enter your contact details.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier to preview the room and enter your details.</p>
 
         <form id="guest-book-form" class="space-y-4">
           <div>
@@ -74,9 +198,11 @@ export function renderGuestPortal(container, state) {
                       .join("")
               }
             </select>
-            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2">
-              ${availableRooms[0]?.description || ""}
-            </p>
+
+            <!-- Live Room Category Look & Amenities Preview -->
+            <div id="room-look-preview" class="mt-3 rounded-xl overflow-hidden bg-obsidian border border-slate-800 shadow-inner">
+              ${buildPreviewHtml(availableRooms[0], currency)}
+            </div>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -167,13 +293,13 @@ export function renderGuestPortal(container, state) {
     </div>
   `;
 
-  // Update description preview whenever the guest selects a different room
+  // Live update room photo, specs & amenities whenever the guest changes the room dropdown
   const roomSelect = document.getElementById("gb-room");
-  const descPreview = document.getElementById("selected-room-desc");
-  if (roomSelect && descPreview) {
+  const previewBox = document.getElementById("room-look-preview");
+  if (roomSelect && previewBox) {
     roomSelect.onchange = () => {
       const selected = availableRooms.find((r) => r.id === roomSelect.value);
-      descPreview.textContent = selected?.description || "";
+      previewBox.innerHTML = buildPreviewHtml(selected, currency);
     };
   }
 
@@ -183,7 +309,6 @@ export function renderGuestPortal(container, state) {
     const room = rooms.find((r) => r.id === roomId);
     if (!room) return;
 
-    // Double-check against live state to prevent race-condition double bookings
     const alreadyTaken = bookings.some(
       (b) => b.roomId === room.id && (b.status === "reserved" || b.status === "checked_in")
     );
