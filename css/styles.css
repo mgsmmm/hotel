@@ -1,14 +1,98 @@
+:root {
+  --bg-canvas: #f4f6f9;
+  --bg-panel: #ffffff;
+  --bg-card: #f8fafc;
+}
+
+html.dark {
+  --bg-canvas: #090d16;
+  --bg-panel: #111827;
+  --bg-card: #1a2234;
+}
+
+/* Soft, eye-friendly Light Mode overrides for dynamic module cards */
+html:not(.dark) #module-container .text-white,
+html:not(.dark) #modal-content .text-white {
+  color: #0f172a !important;
+}
+
+html:not(.dark) #module-container .text-slate-200,
+html:not(.dark) #module-container .text-slate-300 {
+  color: #334155 !important;
+}
+
+html:not(.dark) #module-container .text-slate-400 {
+  color: #64748b !important;
+}
+
+html:not(.dark) #module-container .border-slate-800,
+html:not(.dark) #module-container .border-slate-800\/80,
+html:not(.dark) #module-container .border-slate-700,
+html:not(.dark) #sidebar-nav .border-slate-800 {
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) #module-container .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+html:not(.dark) #module-container .text-sky-300,
+html:not(.dark) #sidebar-nav .text-sky-300 {
+  color: #0369a1 !important;
+}
+
+html:not(.dark) #module-container .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html:not(.dark) #module-container .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html:not(.dark) #module-container .text-rose-300 {
+  color: #be123c !important;
+}
+
+html:not(.dark) #module-container .text-indigo-300 {
+  color: #4338ca !important;
+}
+
+html:not(.dark) #module-container .text-purple-300 {
+  color: #6d28d9 !important;
+}
+
+html:not(.dark) #module-container .text-cyan-300 {
+  color: #0e7490 !important;
+}
+
+html:not(.dark) #module-container .text-teal-300 {
+  color: #0f766e !important;
+}
+
+html:not(.dark) #module-container .text-blue-300 {
+  color: #1d4ed8 !important;
+}
+
+/* Keep solid action buttons crisp white text in Light Mode */
+html:not(.dark) #module-container button.bg-sky-500,
+html:not(.dark) #module-container button.bg-emerald-500,
+html:not(.dark) #modal-content button.bg-sky-500 {
+  color: #ffffff !important;
+}
+
+/* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+html.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
 }
