@@ -1,13 +1,15 @@
 export const ROLES = {
   ADMIN: "admin",
   FRONT_DESK: "front_desk",
-  HOUSEKEEPING: "housekeeping"
+  HOUSEKEEPING: "housekeeping",
+  GUEST: "guest"
 };
 
 export const ROLE_LABELS = {
   [ROLES.ADMIN]: "Administrator",
-  [ROLES.FRONT_DESK]: "Front Desk & Billing",
-  [ROLES.HOUSEKEEPING]: "Housekeeping Staff"
+  [ROLES.FRONT_DESK]: "Front Desk Staff",
+  [ROLES.HOUSEKEEPING]: "Housekeeping Staff",
+  [ROLES.GUEST]: "Hotel Guest"
 };
 
 export const PERMISSION_MATRIX = {
@@ -49,6 +51,14 @@ export const PERMISSION_MATRIX = {
       markRoomState: [ROLES.ADMIN, ROLES.HOUSEKEEPING]
     }
   },
+  guestPortal: {
+    label: "Guest Booking & Folio",
+    subtitle: "Browse available rooms, book a stay & view your bill",
+    allowedRoles: [ROLES.GUEST, ROLES.ADMIN],
+    actions: {
+      bookRoom: [ROLES.GUEST, ROLES.ADMIN]
+    }
+  },
   reports: {
     label: "Reports & Revenue Logs",
     subtitle: "Financial audit & shift collections",
@@ -81,5 +91,6 @@ export function canPerformAction(role, moduleKey, actionKey) {
 
 export function getDefaultModuleForRole(role) {
   if (role === ROLES.HOUSEKEEPING) return "housekeeping";
+  if (role === ROLES.GUEST) return "guestPortal";
   return "roomGrid";
 }
