@@ -1,12 +1,18 @@
-import { createRecord } from "../services/db.js";
+import { createRecord, updateRecord } from "../services/db.js";
 
 export function renderGuestPortal(container, state) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
+  const activeBookedRoomIds = new Set(
+    bookings
+      .filter((b) => b.status === "reserved" || b.status === "checked_in")
+      .map((b) => b.roomId)
+  );
+
   const availableRooms = [...rooms]
-    .filter((r) => r.status === "available")
+    .filter((r) => r.status === "available" && !activeBookedRoomIds.has(r.id))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
   const myBookings = bookings.filter(
@@ -93,13 +99,13 @@ export function renderGuestPortal(container, state) {
           </div>
 
           <button type="submit" ${availableRooms.length === 0 ? "disabled" : ""}
-            class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
+            class="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
             Confirm Room Reservation
           </button>
         </form>
       </div>
 
-      <!-- Guest Active Bookings & Room Tiers Guide -->
+      <!-- Guest Active Bookings & Billing -->
       <div class="lg:col-span-7 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
           <h3 class="text-lg font-bold text-white">My Reservations & Billing</h3>
@@ -177,6 +183,15 @@ export function renderGuestPortal(container, state) {
     const room = rooms.find((r) => r.id === roomId);
     if (!room) return;
 
+    // Double-check against live state to prevent race-condition double bookings
+    const alreadyTaken = bookings.some(
+      (b) => b.roomId === room.id && (b.status === "reserved" || b.status === "checked_in")
+    );
+    if (alreadyTaken || room.status !== "available") {
+      alert(`Sorry, Room ${room.roomNumber} was just booked by another guest. Please select another room.`);
+      return;
+    }
+
     const checkIn = document.getElementById("gb-in").value;
     const checkOut = document.getElementById("gb-out").value;
     const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000));
@@ -194,6 +209,8 @@ export function renderGuestPortal(container, state) {
       nights,
       status: "reserved"
     });
+
+    await updateRecord("rooms", room.id, { status: "reserved" });
 
     alert(`Reservation confirmed for Room ${room.roomNumber} (${room.subTier || room.type})! Front Desk will process your check-in.`);
   };
