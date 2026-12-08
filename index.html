@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HotelOS — Executive Property Management System</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
+  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin />
+  <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap)" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -89,20 +89,20 @@
         </div>
 
         <div class="bg-panel/90 border border-slate-800/90 rounded-2xl p-8 shadow-2xl">
-          <!-- Mode Tabs: Sign In vs Create Guest Account -->
+          <!-- Mode Tabs -->
           <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-slate-800 mb-6">
-            <button type="button" id="tab-signin"
+            <button type="button" id="tab-signin" onclick="window.switchAuthTab('signin')"
               class="py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
               Sign In
             </button>
-            <button type="button" id="tab-signup"
+            <button type="button" id="tab-signup" onclick="window.switchAuthTab('signup')"
               class="py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer">
               Create Guest Account
             </button>
           </div>
 
           <!-- SIGN IN FORM -->
-          <form id="login-form" class="space-y-4">
+          <form id="login-form" onsubmit="window.submitLoginForm(event)" class="space-y-4">
             <div class="mb-2">
               <h1 class="text-xl font-bold tracking-tight text-white">Welcome back</h1>
               <p class="text-xs text-slate-400 mt-0.5">Sign in with your Guest, Staff, or Admin credentials</p>
@@ -124,6 +124,7 @@
                 <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••••"
                   class="w-full pl-3.5 pr-16 py-2.5 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition" />
                 <button type="button" id="toggle-password-btn"
+                  onclick="window.togglePassField('login-password', this)"
                   class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
                   Show
                 </button>
@@ -139,7 +140,7 @@
           </form>
 
           <!-- GUEST SIGN-UP FORM -->
-          <form id="signup-form" class="hidden space-y-3.5">
+          <form id="signup-form" onsubmit="window.submitSignupForm(event)" class="hidden space-y-3.5">
             <div class="mb-2">
               <h1 class="text-xl font-bold tracking-tight text-white">Create Guest Account</h1>
               <p class="text-xs text-slate-400 mt-0.5">Register to book rooms and manage your reservations</p>
@@ -176,6 +177,7 @@
                 <input id="signup-password" type="password" required minlength="4" autocomplete="new-password" placeholder="Create password"
                   class="w-full pl-3.5 pr-16 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
                 <button type="button" id="toggle-signup-password-btn"
+                  onclick="window.togglePassField('signup-password', this)"
                   class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
                   Show
                 </button>
@@ -233,7 +235,7 @@
       </div>
 
       <div class="p-4 border-t border-slate-800/90">
-        <button id="logout-btn"
+        <button id="logout-btn" onclick="window.handleLogout && window.handleLogout()"
           class="w-full py-2 px-3 rounded-xl bg-slate-800/70 hover:bg-rose-500/15 hover:text-rose-300 border border-slate-700/70 hover:border-rose-500/30 text-slate-300 text-xs font-medium transition cursor-pointer">
           Sign Out
         </button>
@@ -262,6 +264,62 @@
     <div id="modal-content" class="bg-panel border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
   </div>
 
-  <script type="module" src="js/app.js"></script>
+  <!-- Instant UI Controls (Show/Hide Password, Tab Switcher, Form Guard) -->
+  <script>
+    window.togglePassField = function (inputId, btn) {
+      var input = document.getElementById(inputId);
+      if (!input) return;
+      var isHidden = input.type === "password";
+      input.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "Hide" : "Show";
+    };
+
+    window.switchAuthTab = function (mode) {
+      var tabSignin = document.getElementById("tab-signin");
+      var tabSignup = document.getElementById("tab-signup");
+      var loginForm = document.getElementById("login-form");
+      var signupForm = document.getElementById("signup-form");
+      var loginError = document.getElementById("login-error");
+      var signupError = document.getElementById("signup-error");
+
+      if (mode === "signin") {
+        tabSignin.className = "py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer";
+        tabSignup.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
+        loginForm.classList.remove("hidden");
+        signupForm.classList.add("hidden");
+        loginError.classList.add("hidden");
+      } else {
+        tabSignup.className = "py-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition cursor-pointer";
+        tabSignin.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
+        signupForm.classList.remove("hidden");
+        loginForm.classList.add("hidden");
+        signupError.classList.add("hidden");
+      }
+    };
+
+    window.submitLoginForm = function (e) {
+      e.preventDefault();
+      if (typeof window.__appLogin === "function") {
+        window.__appLogin();
+      } else {
+        var err = document.getElementById("login-error");
+        err.textContent = "Module loader error: check that js/app.js was updated without markdown backticks.";
+        err.classList.remove("hidden");
+      }
+    };
+
+    window.submitSignupForm = function (e) {
+      e.preventDefault();
+      if (typeof window.__appSignup === "function") {
+        window.__appSignup();
+      } else {
+        var err = document.getElementById("signup-error");
+        err.textContent = "Module loader error: check that js/app.js was updated without markdown backticks.";
+        err.classList.remove("hidden");
+      }
+    };
+  </script>
+
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>
