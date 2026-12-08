@@ -24,13 +24,17 @@
 </head>
 <body class="bg-obsidian text-slate-900 dark:text-slate-100 min-h-screen font-sans antialiased transition-colors duration-200">
 
-  <!-- TOP-RIGHT THEME TOGGLE ON LOGIN SCREEN -->
+  <!-- TOP-RIGHT THEME DROPDOWN ON LOGIN SCREEN -->
   <div class="fixed top-4 right-4 z-40">
-    <button type="button" onclick="window.toggleTheme()"
-      class="theme-toggle-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-panel border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm hover:border-sky-400 transition cursor-pointer">
-      <span class="theme-icon">🌙</span>
-      <span class="theme-label">Dark Mode</span>
-    </button>
+    <div class="relative inline-block">
+      <select aria-label="Select Theme" onchange="window.applyTheme(this.value)"
+        class="theme-select appearance-none pl-3.5 pr-8 py-2 rounded-xl bg-panel border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm hover:border-sky-400 focus:outline-none focus:border-sky-500 transition cursor-pointer">
+        <option value="light">☀️ Light Mode</option>
+        <option value="dark">🌙 Dark Mode</option>
+        <option value="system">💻 System</option>
+      </select>
+      <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[10px] text-slate-400">▼</span>
+    </div>
   </div>
 
   <!-- SIMPLE CENTERED LOGIN & SIGN-UP VIEW -->
@@ -170,12 +174,16 @@
         </div>
         <div class="flex items-center gap-2.5">
           <div id="header-actions" class="flex items-center gap-2"></div>
-          <!-- TOP-RIGHT THEME TOGGLE IN DASHBOARD HEADER -->
-          <button type="button" onclick="window.toggleTheme()"
-            class="theme-toggle-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-500 transition cursor-pointer">
-            <span class="theme-icon">🌙</span>
-            <span class="theme-label">Dark Mode</span>
-          </button>
+          <!-- TOP-RIGHT THEME DROPDOWN IN DASHBOARD HEADER -->
+          <div class="relative inline-block">
+            <select aria-label="Select Theme" onchange="window.applyTheme(this.value)"
+              class="theme-select appearance-none pl-3 pr-7 py-1.5 rounded-lg bg-obsidian border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-500 focus:outline-none focus:border-sky-500 transition cursor-pointer">
+              <option value="light">☀️ Light</option>
+              <option value="dark">🌙 Dark</option>
+              <option value="system">💻 System</option>
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-slate-400">▼</span>
+          </div>
         </div>
       </header>
 
@@ -189,26 +197,27 @@
   </div>
 
   <script>
-    // Theme Manager (Defaults to Soft Light Mode; Saves Preference)
-    window.applyTheme = function (theme) {
-      var isDark = theme === "dark";
+    // Theme Dropdown Manager (Light, Dark, System; Defaults to Light)
+    window.applyTheme = function (mode) {
+      var selected = mode || "light";
+      localStorage.setItem("hotel_theme", selected);
+
+      var isDark = selected === "dark" ||
+        (selected === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
       document.documentElement.classList.toggle("dark", isDark);
-      localStorage.setItem("hotel_theme", isDark ? "dark" : "light");
 
-      document.querySelectorAll(".theme-icon").forEach(function (el) {
-        el.textContent = isDark ? "☀️" : "🌙";
-      });
-      document.querySelectorAll(".theme-label").forEach(function (el) {
-        el.textContent = isDark ? "Light Mode" : "Dark Mode";
+      document.querySelectorAll(".theme-select").forEach(function (el) {
+        el.value = selected;
       });
     };
 
-    window.toggleTheme = function () {
-      var isDark = document.documentElement.classList.contains("dark");
-      window.applyTheme(isDark ? "light" : "dark");
-    };
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+      if (localStorage.getItem("hotel_theme") === "system") {
+        window.applyTheme("system");
+      }
+    });
 
-    // Initialize saved theme (default: light)
     window.applyTheme(localStorage.getItem("hotel_theme") || "light");
 
     window.togglePassField = function (inputId, btn) {
@@ -249,6 +258,6 @@
     });
   </script>
 
-  <script type="module" src="js/app.js?v=9"></script>
+  <script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>
