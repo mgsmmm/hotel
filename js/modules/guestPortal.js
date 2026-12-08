@@ -2,56 +2,83 @@ import { createRecord, updateRecord } from "../services/db.js";
 
 const ROOM_PREVIEWS = {
   "Standard Room": {
+    tierLevel: 1,
     image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
-    badge: "Cozy & Essential",
+    gradientFallback: "from-slate-800 via-slate-900 to-zinc-950",
+    frameClass: "ring-1 ring-slate-700/80",
+    badge: "Tier 1 • Cozy Essentials",
     specs: "1 Queen Bed • Up to 2 Guests • 24 sqm",
     amenities: ["Free Wi-Fi", "Smart TV", "Air Conditioning", "En-suite Shower"]
   },
   "Superior Room": {
+    tierLevel: 2,
     image: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=80",
-    badge: "Upgraded Comfort",
+    gradientFallback: "from-sky-950 via-slate-900 to-slate-950",
+    frameClass: "ring-1 ring-sky-500/25",
+    badge: "Tier 2 • Refined Comfort",
     specs: "1 King or 2 Twin Beds • Up to 2 Guests • 28 sqm",
     amenities: ["City View", "Mini Fridge", "Coffee & Tea Set", "Work Desk"]
   },
   "Deluxe Room": {
+    tierLevel: 3,
     image: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=80",
-    badge: "High-Floor View",
+    gradientFallback: "from-cyan-950 via-slate-900 to-indigo-950",
+    frameClass: "ring-1 ring-cyan-400/35 shadow-lg shadow-cyan-950/40",
+    badge: "Tier 3 • Elevated Views",
     specs: "1 King Bed • Up to 2 Guests • 34 sqm",
     amenities: ["Panoramic Window", "Rain Shower", "Plush Bathrobes", "Espresso Machine"]
   },
   "Executive / Club Room": {
+    tierLevel: 4,
     image: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1000&q=80",
-    badge: "Club Lounge Access",
+    gradientFallback: "from-indigo-950 via-slate-900 to-amber-950/60",
+    frameClass: "ring-1 ring-indigo-400/40 shadow-lg shadow-indigo-950/50",
+    badge: "Tier 4 • Club Lounge Privileges",
     specs: "1 King Bed • Up to 2 Guests • 40 sqm",
     amenities: ["Executive Lounge", "Free Breakfast", "Evening Cocktails", "Dedicated Workspace"]
   },
   "Family Room": {
+    tierLevel: 5,
     image: "https://images.unsplash.com/photo-1596394516093-501ba68a0ba6?auto=format&fit=crop&w=1000&q=80",
-    badge: "Spacious Multi-Bed",
+    gradientFallback: "from-teal-950 via-slate-900 to-sky-950",
+    frameClass: "ring-1 ring-teal-400/45 shadow-xl shadow-teal-950/40",
+    badge: "Tier 5 • Generous Family Space",
     specs: "2 Queen Beds • Up to 4 Guests • 46 sqm",
     amenities: ["2 Queen Beds", "Kid-Friendly Space", "Large Smart TV", "Mini Bar"]
   },
   "Junior Suite / Studio": {
+    tierLevel: 6,
     image: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1000&q=80",
-    badge: "Lounge + Kitchenette",
+    gradientFallback: "from-amber-950/80 via-slate-900 to-stone-950",
+    frameClass: "ring-1 ring-amber-400/45 shadow-xl shadow-amber-950/40",
+    badge: "Tier 6 • Lounge & Kitchenette",
     specs: "1 King Bed + Sofa Lounge • Up to 3 Guests • 54 sqm",
     amenities: ["Sitting Lounge", "Compact Kitchenette", "Soaking Tub", "Smart Lighting"]
   },
   "One-Bedroom Suite": {
-    image: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1000&q=80",
-    badge: "Separate Living Room",
+    tierLevel: 7,
+    image: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1100&q=80",
+    gradientFallback: "from-amber-900/70 via-neutral-900 to-sky-950",
+    frameClass: "ring-1 ring-amber-300/55 shadow-xl shadow-amber-900/40",
+    badge: "Tier 7 • Private Living & Bedroom",
     specs: "1 King Bedroom + Living Area • Up to 3 Guests • 68 sqm",
     amenities: ["Private Living Room", "Dining Nook", "Walk-In Closet", "Bathtub & Rain Shower"]
   },
   "Executive Suite": {
-    image: "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1000&q=80",
-    badge: "Corner Luxury Suite",
+    tierLevel: 8,
+    image: "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=80",
+    gradientFallback: "from-yellow-900/60 via-slate-900 to-amber-950",
+    frameClass: "ring-2 ring-amber-400/60 shadow-2xl shadow-amber-900/50",
+    badge: "Tier 8 • Signature Corner Suite",
     specs: "1 King Bedroom + Conference Lounge • Up to 4 Guests • 85 sqm",
     amenities: ["Corner Skyline View", "Club Lounge Access", "Guest Powder Room", "Bar Counter"]
   },
   "Presidential Suite": {
-    image: "https://images.unsplash.com/photo-1631049552057-403cdb8f0658?auto=format&fit=crop&w=1000&q=80",
-    badge: "Flagship Top-Floor Suite",
+    tierLevel: 9,
+    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=80",
+    gradientFallback: "from-amber-700/50 via-stone-900 to-amber-950",
+    frameClass: "ring-2 ring-amber-300/80 shadow-2xl shadow-amber-500/20",
+    badge: "Tier 9 • Flagship Presidential Residence",
     specs: "Master King + Private Dining & Lounge • Up to 4 Guests • 130 sqm",
     amenities: ["360° City Panorama", "Private Dining Room", "Jacuzzi Tub", "24/7 Butler Service"]
   }
@@ -60,7 +87,10 @@ const ROOM_PREVIEWS = {
 function getRoomPreview(room) {
   if (!room) {
     return {
+      tierLevel: 1,
       image: ROOM_PREVIEWS["Standard Room"].image,
+      gradientFallback: ROOM_PREVIEWS["Standard Room"].gradientFallback,
+      frameClass: ROOM_PREVIEWS["Standard Room"].frameClass,
       badge: "Unavailable",
       specs: "No rooms currently open",
       amenities: []
@@ -71,6 +101,11 @@ function getRoomPreview(room) {
     ROOM_PREVIEWS[room.type] ||
     ROOM_PREVIEWS["Standard Room"]
   );
+}
+
+function renderTierStars(level) {
+  const count = Math.min(5, Math.max(1, Math.ceil(level / 2)));
+  return `<span class="text-amber-300 tracking-wider text-xs" title="Tier ${level} of 9">${"★".repeat(count)}${"☆".repeat(5 - count)}</span>`;
 }
 
 function buildRightPreviewCardHtml(room, currency) {
@@ -85,50 +120,62 @@ function buildRightPreviewCardHtml(room, currency) {
 
   const preview = getRoomPreview(room);
   const title = room.subTier || room.type;
+  const imgHeightClass =
+    preview.tierLevel >= 8 ? "min-h-[250px]" : preview.tierLevel >= 6 ? "min-h-[225px]" : "min-h-[195px]";
+  const zoomClass = `scale-[${(1 + (preview.tierLevel - 1) * 0.012).toFixed(3)}]`;
 
   return `
-    <div class="bg-panel border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+    <div class="bg-panel border border-slate-800 rounded-2xl overflow-hidden shadow-xl ${preview.frameClass} transition-all duration-300">
       <div class="grid grid-cols-1 md:grid-cols-12">
-        <div class="md:col-span-5 relative min-h-[190px] bg-slate-900">
+        <div class="md:col-span-6 relative ${imgHeightClass} overflow-hidden bg-slate-900 group">
           <img
             src="${preview.image}"
-            alt="${title} preview"
+            alt="${title} interior"
             onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
-            class="h-full w-full object-cover"
+            class="h-full w-full object-cover ${zoomClass} group-hover:scale-105 transition duration-500"
           />
-          <div class="hidden h-full w-full bg-gradient-to-br from-sky-900/60 via-slate-900 to-indigo-950 flex items-center justify-center p-4 text-center">
+          <div class="hidden h-full w-full bg-gradient-to-br ${preview.gradientFallback} flex items-center justify-center p-4 text-center">
             <div>
               <p class="text-sm font-bold text-white">${title}</p>
               <p class="text-[11px] text-sky-300 mt-0.5">${preview.specs}</p>
             </div>
           </div>
 
-          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-sky-300 border border-sky-400/30 backdrop-blur-sm">
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent"></div>
+
+          <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-amber-200 border border-amber-400/35 backdrop-blur-sm">
             ${preview.badge}
           </span>
+
+          <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+            ${renderTierStars(preview.tierLevel)}
+            <span class="text-[10px] font-medium text-slate-200 bg-slate-950/75 px-2 py-0.5 rounded">
+              Floor ${room.floor || String(room.roomNumber)[0]}
+            </span>
+          </div>
         </div>
 
-        <div class="md:col-span-7 p-5 flex flex-col justify-between gap-3">
+        <div class="md:col-span-6 p-5 flex flex-col justify-between gap-3 bg-gradient-to-b from-panel to-obsidian/40">
           <div>
             <div class="flex items-start justify-between gap-2">
               <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Selected Room Preview</p>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Showcase</p>
                 <h3 class="text-base font-bold text-white mt-0.5">Room ${room.roomNumber} — ${title}</h3>
               </div>
-              <span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-xs font-bold text-sky-300 shrink-0">
+              <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-xs font-bold text-amber-300 shrink-0">
                 ${currency}${Number(room.rate).toLocaleString()} / night
               </span>
             </div>
 
-            <p class="text-xs text-slate-400 mt-1">${preview.specs}</p>
+            <p class="text-xs text-slate-400 mt-1.5 font-medium">${preview.specs}</p>
             <p class="text-xs text-slate-300 mt-2 leading-relaxed">${room.description || ""}</p>
           </div>
 
-          <div class="flex flex-wrap gap-1.5 pt-1">
+          <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
             ${preview.amenities
               .map(
                 (item) =>
-                  `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-800 text-[10px] font-medium text-slate-300">${item}</span>`
+                  `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-700/80 text-[10px] font-medium text-sky-200">${item}</span>`
               )
               .join("")}
           </div>
@@ -243,7 +290,7 @@ export function renderGuestPortal(container, state) {
         </form>
       </div>
 
-      <!-- Right Column: Room Look Preview + Active Bookings & Billing -->
+      <!-- Right Column: Tier-Escalating Room Showcase + Active Bookings & Billing -->
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
           ${buildRightPreviewCardHtml(availableRooms[0], currency)}
