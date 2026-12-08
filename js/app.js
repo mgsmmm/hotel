@@ -7,28 +7,19 @@ import {
 import { ensureSeedData, subscribeCollection } from "./services/db.js";
 import {
   getCurrentUser,
-  loginWithDemoRole,
   loginWithCredentials,
   logoutUser,
   getRoleDisplayName
 } from "./services/auth.js";
 
-import { renderRoomGrid } from "./modules/roomGrid.js";
-import { renderReservations } from "./modules/reservations.js";
-import { renderBillingPos } from "./modules/billingPos.js";
-import { renderHousekeeping } from "./modules/housekeeping.js";
-import { renderGuestPortal } from "./modules/guestPortal.js";
-import { renderReports } from "./modules/reports.js";
-import { renderAdminSettings } from "./modules/adminSettings.js";
-
-const MODULE_RENDERERS = {
-  roomGrid: renderRoomGrid,
-  reservations: renderReservations,
-  billingPos: renderBillingPos,
-  housekeeping: renderHousekeeping,
-  guestPortal: renderGuestPortal,
-  reports: renderReports,
-  adminSettings: renderAdminSettings
+const MODULE_PATHS = {
+  roomGrid: ["./modules/roomGrid.js", "renderRoomGrid"],
+  reservations: ["./modules/reservations.js", "renderReservations"],
+  billingPos: ["./modules/billingPos.js", "renderBillingPos"],
+  housekeeping: ["./modules/housekeeping.js", "renderHousekeeping"],
+  guestPortal: ["./modules/guestPortal.js", "renderGuestPortal"],
+  reports: ["./modules/reports.js", "renderReports"],
+  adminSettings: ["./modules/adminSettings.js", "renderAdminSettings"]
 };
 
 const appState = {
@@ -145,13 +136,13 @@ function renderSidebar() {
   };
 }
 
-function renderActiveModule() {
+async function renderActiveModule() {
   if (!appState.user) return;
   const key = appState.activeModule;
   const config = PERMISSION_MATRIX[key];
-  const renderer = MODULE_RENDERERS[key];
+  const modSpec = MODULE_PATHS[key];
 
-  if (!config || !renderer || !canAccessModule(appState.user.role, key)) {
+  if (!config || !modSpec || !canAccessModule(appState.user.role, key)) {
     const fallback = getDefaultModuleForRole(appState.user.role);
     appState.activeModule = fallback;
     renderSidebar();
@@ -160,7 +151,24 @@ function renderActiveModule() {
 
   moduleTitle.textContent = config.label;
   moduleSubtitle.textContent = config.subtitle;
-  renderer(moduleContainer, appState, helpers, appState.activeParams);
+
+  try {
+    const [path, exportName] = modSpec;
+    const mod = await import(path);
+    const renderer = mod[exportName];
+    if (typeof renderer !== "function") {
+      throw new Error(`Missing export ${exportName} in ${path}`);
+    }
+    renderer(moduleContainer, appState, helpers, appState.activeParams);
+  } catch (err) {
+    console.error("Module load error:", err);
+    moduleContainer.innerHTML = `
+      <div class="p-5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs">
+        <p class="font-semibold mb-1">Could not load module: ${config.label}</p>
+        <p class="text-rose-300/80">${err.message}</p>
+      </div>
+    `;
+  }
 }
 
 function enterApp(user) {
@@ -189,7 +197,6 @@ function enterApp(user) {
   renderActiveModule();
 }
 
-// Attach Auth Handlers IMMEDIATELY so login never waits on network calls
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   loginError.classList.add("hidden");
@@ -205,13 +212,6 @@ loginForm.addEventListener("submit", (e) => {
   }
 });
 
-document.querySelectorAll(".demo-login-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const user = loginWithDemoRole(btn.dataset.demoRole);
-    enterApp(user);
-  });
-});
-
 document.getElementById("logout-btn").addEventListener("click", () => {
   logoutUser();
   appState.user = null;
@@ -219,19 +219,17 @@ document.getElementById("logout-btn").addEventListener("click", () => {
   loginView.classList.remove("hidden");
 });
 
-// Restore session immediately if already logged in
 const existingUser = getCurrentUser();
 if (existingUser) {
   enterApp(existingUser);
 }
 
-// Initialize DB sync in background
 async function initDatabase() {
   try {
     await ensureSeedData();
     startRealtimeSubscriptions();
   } catch (err) {
-    console.error("Firestore init error (check Firestore Rules):", err);
+    console.error("Firestore init error:", err);
     const dbBadge = document.getElementById("db-mode-badge");
     if (dbBadge) {
       dbBadge.textContent = "Check Firestore Rules";
