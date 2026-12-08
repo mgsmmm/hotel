@@ -3,21 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HotelOS — Executive Property Management System</title>
-  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
-  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
-  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin />
-  <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap)" rel="stylesheet" />
+  <title>HotelOS — Hotel Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] },
           colors: {
-            obsidian: '#060911',
-            panel: '#0d1320',
-            card: '#131b2e',
+            obsidian: '#090d16',
+            panel: '#111827',
+            card: '#1a2234',
             accent: '#38bdf8'
           }
         }
@@ -26,300 +22,195 @@
   </script>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
-<body class="bg-obsidian text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
+<body class="bg-obsidian text-slate-100 min-h-screen font-sans antialiased">
 
-  <!-- LOGIN & GUEST SIGN-UP VIEW -->
-  <section id="login-view" class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
-    <!-- Left Executive Brand Column -->
-    <div class="hidden lg:flex lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#0a1224] via-[#070b14] to-[#04060b] border-r border-slate-800/80 p-12 flex-col justify-between">
-      <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl pointer-events-none"></div>
-      <div class="absolute bottom-0 right-0 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none"></div>
-
-      <div class="relative z-10 flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-lg shadow-lg shadow-sky-500/20">
+  <!-- SIMPLE CENTERED LOGIN & SIGN-UP VIEW -->
+  <section id="login-view" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-panel border border-slate-800 rounded-2xl p-8 shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400 font-bold text-xl mb-3">
           H
         </div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">HotelOS</h1>
+        <p class="text-xs text-slate-400 mt-1">Hotel Management & Guest Reservation System</p>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-slate-800 mb-6">
+        <button type="button" id="tab-signin" onclick="window.switchAuthTab('signin')"
+          class="py-2 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 text-xs font-semibold cursor-pointer">
+          Sign In
+        </button>
+        <button type="button" id="tab-signup" onclick="window.switchAuthTab('signup')"
+          class="py-2 rounded-lg text-slate-400 hover:text-white border border-transparent text-xs font-semibold cursor-pointer">
+          Create Guest Account
+        </button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="login-form" onsubmit="return false;" class="space-y-4">
         <div>
-          <span class="text-lg font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
-          <span class="block text-[11px] uppercase tracking-widest text-slate-400">Property Management</span>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Username</label>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Enter username"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
         </div>
-      </div>
 
-      <div class="relative z-10 max-w-md space-y-5">
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-300 text-xs font-medium">
-          <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-          Cloud Firestore Synchronized
-        </span>
-        <h2 class="text-3xl font-bold tracking-tight text-white leading-tight">
-          Unified Front Desk, Housekeeping & Guest Booking Portal.
-        </h2>
-        <p class="text-sm text-slate-400 leading-relaxed">
-          Guests can create an account to book rooms online, while Staff and Administrators manage live occupancy, folios, and property operations.
-        </p>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Password</label>
+          <div class="relative">
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password"
+              class="w-full pl-3.5 pr-16 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+            <button type="button" onclick="window.togglePassField('login-password', this)"
+              class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-300 cursor-pointer">
+              Show
+            </button>
+          </div>
+        </div>
 
-        <div class="grid grid-cols-3 gap-3 pt-4 border-t border-slate-800/80">
+        <p id="login-error" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+
+        <button type="button" id="login-btn" onclick="window.doLogin()"
+          class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
+          Sign In
+        </button>
+      </form>
+
+      <!-- GUEST SIGN UP FORM -->
+      <form id="signup-form" onsubmit="return false;" class="hidden space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Full Name</label>
+          <input id="signup-name" type="text" placeholder="Juan Dela Cruz"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
           <div>
-            <p class="text-xs font-semibold text-white">Guest Portal</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Self-service booking</p>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Contact Number</label>
+            <input id="signup-phone" type="tel" placeholder="0917-000-0000"
+              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
           <div>
-            <p class="text-xs font-semibold text-white">Staff Desk</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Check-in & POS</p>
-          </div>
-          <div>
-            <p class="text-xs font-semibold text-white">Admin Suite</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Full system control</p>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Email</label>
+            <input id="signup-email" type="email" placeholder="you@email.com"
+              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
         </div>
-      </div>
 
-      <p class="relative z-10 text-xs text-slate-500">
-        HotelOS Enterprise • Role-Based Operations Suite
-      </p>
-    </div>
-
-    <!-- Right Auth Column -->
-    <div class="lg:col-span-6 flex items-center justify-center p-6 sm:p-12 bg-obsidian">
-      <div class="w-full max-w-md">
-        <div class="lg:hidden flex items-center gap-3 mb-8">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-lg">
-            H
-          </div>
-          <span class="text-xl font-bold text-white">Hotel<span class="text-sky-400">OS</span></span>
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Username</label>
+          <input id="signup-username" type="text" autocomplete="username" placeholder="Choose username"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
         </div>
 
-        <div class="bg-panel/90 border border-slate-800/90 rounded-2xl p-8 shadow-2xl">
-          <!-- Mode Tabs -->
-          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-slate-800 mb-6">
-            <button type="button" id="tab-signin" onclick="window.switchAuthTab('signin')"
-              class="py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
-              Sign In
-            </button>
-            <button type="button" id="tab-signup" onclick="window.switchAuthTab('signup')"
-              class="py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer">
-              Create Guest Account
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Password</label>
+          <div class="relative">
+            <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create password"
+              class="w-full pl-3.5 pr-16 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+            <button type="button" onclick="window.togglePassField('signup-password', this)"
+              class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-300 cursor-pointer">
+              Show
             </button>
           </div>
-
-          <!-- SIGN IN FORM -->
-          <form id="login-form" onsubmit="window.submitLoginForm(event)" class="space-y-4">
-            <div class="mb-2">
-              <h1 class="text-xl font-bold tracking-tight text-white">Welcome back</h1>
-              <p class="text-xs text-slate-400 mt-0.5">Sign in with your Guest, Staff, or Admin credentials</p>
-            </div>
-
-            <div>
-              <label for="login-username" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                Username
-              </label>
-              <input id="login-username" type="text" required autocomplete="username" placeholder="Enter your username"
-                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition" />
-            </div>
-
-            <div>
-              <label for="login-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                Password
-              </label>
-              <div class="relative">
-                <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••••"
-                  class="w-full pl-3.5 pr-16 py-2.5 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition" />
-                <button type="button" id="toggle-password-btn"
-                  onclick="window.togglePassField('login-password', this)"
-                  class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
-                  Show
-                </button>
-              </div>
-            </div>
-
-            <div id="login-error" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300"></div>
-
-            <button type="submit"
-              class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
-              Sign In
-            </button>
-          </form>
-
-          <!-- GUEST SIGN-UP FORM -->
-          <form id="signup-form" onsubmit="window.submitSignupForm(event)" class="hidden space-y-3.5">
-            <div class="mb-2">
-              <h1 class="text-xl font-bold tracking-tight text-white">Create Guest Account</h1>
-              <p class="text-xs text-slate-400 mt-0.5">Register to book rooms and manage your reservations</p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Full Name</label>
-              <input id="signup-name" type="text" required placeholder="Juan Dela Cruz"
-                class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Contact Number</label>
-                <input id="signup-phone" type="tel" required placeholder="0917-000-0000"
-                  class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Email Address</label>
-                <input id="signup-email" type="email" required placeholder="you@email.com"
-                  class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Username</label>
-              <input id="signup-username" type="text" required autocomplete="username" placeholder="Choose a username"
-                class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Password</label>
-              <div class="relative">
-                <input id="signup-password" type="password" required minlength="4" autocomplete="new-password" placeholder="Create password"
-                  class="w-full pl-3.5 pr-16 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-                <button type="button" id="toggle-signup-password-btn"
-                  onclick="window.togglePassField('signup-password', this)"
-                  class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
-                  Show
-                </button>
-              </div>
-            </div>
-
-            <div id="signup-error" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300"></div>
-
-            <button type="submit"
-              class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-semibold text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer">
-              Create Account & Continue
-            </button>
-          </form>
         </div>
-      </div>
+
+        <p id="signup-error" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+
+        <button type="button" id="signup-btn" onclick="window.doSignup()"
+          class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
+          Create Guest Account
+        </button>
+      </form>
     </div>
   </section>
 
-  <!-- UNIFIED APP SHELL -->
-  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row bg-obsidian">
-    <!-- RBAC Sidebar -->
-    <aside class="w-full md:w-68 bg-panel border-b md:border-b-0 md:border-r border-slate-800/90 flex flex-col justify-between shrink-0">
+  <!-- DASHBOARD SHELL -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row">
+    <aside class="w-full md:w-64 bg-panel border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between shrink-0">
       <div>
-        <div class="h-16 px-5 border-b border-slate-800/90 flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-sm">
-              H
-            </div>
-            <span class="text-base font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
-          </div>
-          <span id="db-mode-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
-            Syncing
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+          <span class="text-lg font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
+          <span id="db-mode-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Ready
           </span>
         </div>
 
-        <div class="m-3 p-3.5 rounded-xl bg-obsidian/80 border border-slate-800/90">
-          <div class="flex items-center gap-3">
-            <div id="user-avatar" class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs flex items-center justify-center shrink-0">
-              U
-            </div>
-            <div class="min-w-0">
-              <p id="current-user-name" class="text-sm font-semibold text-white truncate">User</p>
-              <span id="current-user-role-badge" class="inline-block mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
-                ROLE
-              </span>
-            </div>
-          </div>
+        <div class="px-5 py-3.5 bg-obsidian/50 border-b border-slate-800">
+          <p id="current-user-name" class="text-sm font-semibold text-white truncate">User</p>
+          <span id="current-user-role-badge" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            ROLE
+          </span>
         </div>
 
-        <div class="px-5 pt-2 pb-1">
-          <span id="sidebar-menu-label" class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Workspace</span>
-        </div>
-
-        <nav id="sidebar-nav" class="px-3 pb-4 space-y-1"></nav>
+        <nav id="sidebar-nav" class="p-3 space-y-1"></nav>
       </div>
 
-      <div class="p-4 border-t border-slate-800/90">
-        <button id="logout-btn" onclick="window.handleLogout && window.handleLogout()"
-          class="w-full py-2 px-3 rounded-xl bg-slate-800/70 hover:bg-rose-500/15 hover:text-rose-300 border border-slate-700/70 hover:border-rose-500/30 text-slate-300 text-xs font-medium transition cursor-pointer">
+      <div class="p-4 border-t border-slate-800">
+        <button type="button" onclick="window.doLogout && window.doLogout()"
+          class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-slate-300 text-xs font-medium transition cursor-pointer">
           Sign Out
         </button>
       </div>
     </aside>
 
-    <!-- Main Workspace -->
     <main class="flex-1 flex flex-col min-w-0">
-      <header class="h-16 px-6 bg-panel/70 backdrop-blur border-b border-slate-800/90 flex items-center justify-between gap-4">
+      <header class="h-16 px-6 bg-panel/60 border-b border-slate-800 flex items-center justify-between">
         <div>
-          <h2 id="module-title" class="text-base sm:text-lg font-bold text-white tracking-tight">Dashboard</h2>
+          <h2 id="module-title" class="text-lg font-semibold text-white">Dashboard</h2>
           <p id="module-subtitle" class="text-xs text-slate-400">Role-based workspace</p>
         </div>
-        <div class="flex items-center gap-3">
-          <span id="live-clock" class="hidden sm:inline-block text-xs font-mono text-slate-400 bg-obsidian px-3 py-1.5 rounded-lg border border-slate-800"></span>
-          <div id="header-actions" class="flex items-center gap-2"></div>
-        </div>
+        <div id="header-actions" class="flex items-center gap-2"></div>
       </header>
 
       <div id="module-container" class="p-6 flex-1 overflow-y-auto"></div>
     </main>
   </div>
 
-  <!-- Modal Container -->
-  <div id="modal-backdrop" class="fixed inset-0 bg-black/75 hidden items-center justify-center p-4 z-50">
+  <!-- MODAL -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
     <div id="modal-content" class="bg-panel border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
   </div>
 
-  <!-- Instant UI Controls (Show/Hide Password, Tab Switcher, Form Guard) -->
   <script>
     window.togglePassField = function (inputId, btn) {
       var input = document.getElementById(inputId);
       if (!input) return;
-      var isHidden = input.type === "password";
-      input.type = isHidden ? "text" : "password";
-      btn.textContent = isHidden ? "Hide" : "Show";
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
     };
 
-    window.switchAuthTab = function (mode) {
-      var tabSignin = document.getElementById("tab-signin");
-      var tabSignup = document.getElementById("tab-signup");
-      var loginForm = document.getElementById("login-form");
-      var signupForm = document.getElementById("signup-form");
-      var loginError = document.getElementById("login-error");
-      var signupError = document.getElementById("signup-error");
+    window.switchAuthTab = function (tab) {
+      var isSignIn = tab === "signin";
+      document.getElementById("login-form").classList.toggle("hidden", !isSignIn);
+      document.getElementById("signup-form").classList.toggle("hidden", isSignIn);
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("signup-error").classList.add("hidden");
 
-      if (mode === "signin") {
-        tabSignin.className = "py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer";
-        tabSignup.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
-        loginForm.classList.remove("hidden");
-        signupForm.classList.add("hidden");
-        loginError.classList.add("hidden");
-      } else {
-        tabSignup.className = "py-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition cursor-pointer";
-        tabSignin.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
-        signupForm.classList.remove("hidden");
-        loginForm.classList.add("hidden");
-        signupError.classList.add("hidden");
+      document.getElementById("tab-signin").className = isSignIn
+        ? "py-2 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 text-xs font-semibold cursor-pointer"
+        : "py-2 rounded-lg text-slate-400 hover:text-white border border-transparent text-xs font-semibold cursor-pointer";
+
+      document.getElementById("tab-signup").className = !isSignIn
+        ? "py-2 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold cursor-pointer"
+        : "py-2 rounded-lg text-slate-400 hover:text-white border border-transparent text-xs font-semibold cursor-pointer";
+    };
+
+    // Allow pressing Enter inside inputs without reloading page
+    document.getElementById("login-form").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (window.doLogin) window.doLogin();
       }
-    };
-
-    window.submitLoginForm = function (e) {
-      e.preventDefault();
-      if (typeof window.__appLogin === "function") {
-        window.__appLogin();
-      } else {
-        var err = document.getElementById("login-error");
-        err.textContent = "Module loader error: check that js/app.js was updated without markdown backticks.";
-        err.classList.remove("hidden");
+    });
+    document.getElementById("signup-form").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (window.doSignup) window.doSignup();
       }
-    };
-
-    window.submitSignupForm = function (e) {
-      e.preventDefault();
-      if (typeof window.__appSignup === "function") {
-        window.__appSignup();
-      } else {
-        var err = document.getElementById("signup-error");
-        err.textContent = "Module loader error: check that js/app.js was updated without markdown backticks.";
-        err.classList.remove("hidden");
-      }
-    };
+    });
   </script>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
