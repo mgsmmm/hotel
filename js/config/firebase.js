@@ -1,5 +1,5 @@
-import { initializeApp } from "[https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js](https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js)";
-import { getFirestore } from "[https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js](https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js)";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDYhCsiWTutqQvn6hRpkCVsy3kGqcduqeM",
@@ -14,6 +14,6 @@ const firebaseConfig = {
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey);
 
 const app = initializeApp(firebaseConfig);
-const firestore = getFirestore(app);
+const db = getFirestore(app);
 
-export { app, firestore };
+export { app, db, db as firestore };
