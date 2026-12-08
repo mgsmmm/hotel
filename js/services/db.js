@@ -82,9 +82,10 @@ const SEED_DATA = {
   ],
   payments: [],
   staff_users: [
-    { id: "u1", name: "Admin Manager", email: "admin@hotel.com", role: "admin" },
-    { id: "u2", name: "Alex Rivera", email: "frontdesk@hotel.com", role: "front_desk" },
-    { id: "u3", name: "Maria Santos", email: "housekeeping@hotel.com", role: "housekeeping" }
+    { id: "u1", name: "Mark Admin", username: "mark123admin", password: "mercado0919", role: "admin" },
+    { id: "u2", name: "Mark Staff", username: "mark123staff", password: "mercado0919", role: "front_desk" },
+    { id: "u3", name: "Mark Guest", username: "mark123guest", password: "mercado0919", role: "guest" },
+    { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping" }
   ],
   settings: [
     { id: "general", taxRate: 12, currency: "₱", hotelName: "HotelOS Grand" }
