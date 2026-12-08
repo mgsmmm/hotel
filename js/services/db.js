@@ -14,6 +14,18 @@ import {
 const STORAGE_PREFIX = "hotelos_col_";
 const listeners = {};
 
+export async function hashPassword(plain) {
+  const text = String(plain || "").trim();
+  if (!text) return "";
+  if (/^[a-f0-9]{64}$/i.test(text)) return text.toLowerCase();
+
+  const encoded = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export const ROOM_CATEGORY_INFO = {
   "Standard Room": {
     rate: 2500,
@@ -193,7 +205,7 @@ const DEFAULT_DATA = {
     { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping" }
   ],
   settings: [
-    { id: "general", taxRate: 12, currency: "₱", hotelName: "Hotel Management System" }
+    { id: "general", taxRate: 12, currency: "₱", hotelName: "GrandStay Hotel" }
   ]
 };
 
@@ -241,7 +253,6 @@ export async function ensureSeedData() {
           .map((b) => b.roomId)
       );
 
-      // Reset any dummy occupied/dirty rooms without an active booking back to "available"
       const batch = writeBatch(db);
       let needsCommit = false;
 
@@ -268,7 +279,16 @@ export async function ensureSeedData() {
       const usersSnap = await getDocs(collection(db, "staff_users"));
       if (usersSnap.empty) {
         for (const u of DEFAULT_DATA.staff_users) {
-          await setDoc(doc(db, "staff_users", u.id), u);
+          const hashed = await hashPassword(u.password);
+          await setDoc(doc(db, "staff_users", u.id), { ...u, password: hashed });
+        }
+      } else {
+        for (const d of usersSnap.docs) {
+          const data = d.data();
+          if (data.password && !/^[a-f0-9]{64}$/i.test(data.password)) {
+            const hashed = await hashPassword(data.password);
+            await updateDoc(doc(db, "staff_users", d.id), { password: hashed });
+          }
         }
       }
 
@@ -284,9 +304,19 @@ export async function ensureSeedData() {
     }
   }
 
-  Object.keys(DEFAULT_DATA).forEach((col) => {
-    readLocal(col);
-  });
+  for (const col of Object.keys(DEFAULT_DATA)) {
+    const items = readLocal(col);
+    if (col === "staff_users") {
+      let changed = false;
+      for (const u of items) {
+        if (u.password && !/^[a-f0-9]{64}$/i.test(u.password)) {
+          u.password = await hashPassword(u.password);
+          changed = true;
+        }
+      }
+      if (changed) writeLocal("staff_users", items, false);
+    }
+  }
 }
 
 export function subscribeCollection(col, callback) {
