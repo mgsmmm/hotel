@@ -38,13 +38,24 @@ const unsubscribers = [];
 
 const loginView = document.getElementById("login-view");
 const appShell = document.getElementById("app-shell");
+const loginForm = document.getElementById("login-form");
 const loginError = document.getElementById("login-error");
+const passwordInput = document.getElementById("login-password");
+const togglePasswordBtn = document.getElementById("toggle-password-btn");
 const sidebarNav = document.getElementById("sidebar-nav");
 const moduleTitle = document.getElementById("module-title");
 const moduleSubtitle = document.getElementById("module-subtitle");
 const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
+
+if (togglePasswordBtn && passwordInput) {
+  togglePasswordBtn.addEventListener("click", () => {
+    const isHidden = passwordInput.type === "password";
+    passwordInput.type = isHidden ? "text" : "password";
+    togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
+  });
+}
 
 const helpers = {
   navigateTo(moduleKey, params = {}) {
@@ -196,7 +207,8 @@ function enterApp(user) {
   renderActiveModule();
 }
 
-window.__appLogin = function () {
+loginForm.addEventListener("submit", (e) => {
+  e.preventDefault();
   loginError.classList.add("hidden");
   const username = document.getElementById("login-username").value;
   const password = document.getElementById("login-password").value;
@@ -208,7 +220,7 @@ window.__appLogin = function () {
     loginError.textContent = err.message;
     loginError.classList.remove("hidden");
   }
-};
+});
 
 document.getElementById("logout-btn").addEventListener("click", () => {
   logoutUser();
