@@ -3,17 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HotelOS — Unified RBAC Hotel Management</title>
-  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+  <title>HotelOS — Executive Property Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
           colors: {
-            obsidian: '#090d16',
-            panel: '#111827',
-            card: '#1a2234',
+            obsidian: '#060911',
+            panel: '#0d1320',
+            card: '#131b2e',
+            borderline: '#1e293b',
             accent: '#38bdf8'
           }
         }
@@ -22,95 +27,179 @@
   </script>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
-<body class="bg-obsidian text-slate-100 min-h-screen font-sans antialiased">
+<body class="bg-obsidian text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
 
-  <!-- LOGIN SCREEN -->
-  <section id="login-view" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-panel border border-slate-800 rounded-2xl p-8 shadow-2xl">
-      <div class="mb-6 text-center">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 font-bold text-xl mb-3">
+  <!-- LOGIN VIEW -->
+  <section id="login-view" class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+    <!-- Left Executive Brand Column -->
+    <div class="hidden lg:flex lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#0a1224] via-[#070b14] to-[#04060b] border-r border-slate-800/80 p-12 flex-col justify-between">
+      <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl pointer-events-none"></div>
+      <div class="absolute bottom-0 right-0 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none"></div>
+
+      <div class="relative z-10 flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-lg shadow-lg shadow-sky-500/20">
           H
         </div>
-        <h1 class="text-2xl font-bold tracking-tight">HotelOS RBAC</h1>
-        <p class="text-sm text-slate-400 mt-1">Unified Front Desk, Billing & Housekeeping System</p>
+        <div>
+          <span class="text-lg font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
+          <span class="block text-[11px] uppercase tracking-widest text-slate-400">Property Management</span>
+        </div>
       </div>
 
-      <form id="login-form" class="space-y-4">
-        <div>
-          <label class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1">Username</label>
-          <input id="login-username" type="text" required autocomplete="username" placeholder="Enter username"
-            class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
-        </div>
+      <div class="relative z-10 max-w-md space-y-5">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-300 text-xs font-medium">
+          <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
+          Cloud Firestore Synchronized
+        </span>
+        <h2 class="text-3xl font-bold tracking-tight text-white leading-tight">
+          Unified Front Desk, Housekeeping & Guest Billing.
+        </h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Real-time room occupancy tracking, automated guest folios, rush housekeeping dispatch, and role-based access control in one workspace.
+        </p>
 
-        <div>
-          <label class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1">Password</label>
-          <div class="relative">
-            <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••••"
-              class="w-full pl-3.5 pr-16 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
-            <button type="button" id="toggle-password-btn"
-              class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
-              Show
-            </button>
+        <div class="grid grid-cols-3 gap-3 pt-4 border-t border-slate-800/80">
+          <div>
+            <p class="text-xs font-semibold text-white">RBAC Security</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">4 isolated portals</p>
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-white">Live Folios</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Instant POS & tax</p>
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-white">Room Grid</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Live status sync</p>
           </div>
         </div>
+      </div>
 
-        <p id="login-error" class="text-xs text-rose-400 hidden"></p>
+      <p class="relative z-10 text-xs text-slate-500">
+        HotelOS Enterprise • Role-Based Operations Suite
+      </p>
+    </div>
 
-        <button type="submit"
-          class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
-          Sign In
-        </button>
-      </form>
+    <!-- Right Sign-In Form Column -->
+    <div class="lg:col-span-6 flex items-center justify-center p-6 sm:p-12 bg-obsidian">
+      <div class="w-full max-w-md">
+        <div class="lg:hidden flex items-center gap-3 mb-8">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-lg">
+            H
+          </div>
+          <span class="text-xl font-bold text-white">Hotel<span class="text-sky-400">OS</span></span>
+        </div>
+
+        <div class="bg-panel/90 border border-slate-800/90 rounded-2xl p-8 shadow-2xl">
+          <div class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight text-white">Welcome back</h1>
+            <p class="text-sm text-slate-400 mt-1">Sign in with your assigned portal credentials</p>
+          </div>
+
+          <form id="login-form" class="space-y-4">
+            <div>
+              <label for="login-username" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                Username
+              </label>
+              <input id="login-username" type="text" required autocomplete="username" placeholder="Enter your username"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition" />
+            </div>
+
+            <div>
+              <label for="login-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                Password
+              </label>
+              <div class="relative">
+                <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••••"
+                  class="w-full pl-3.5 pr-16 py-2.5 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 transition" />
+                <button type="button" id="toggle-password-btn"
+                  class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
+                  Show
+                </button>
+              </div>
+            </div>
+
+            <div id="login-error" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300"></div>
+
+            <button type="submit" id="login-submit-btn"
+              class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
+              Sign In to Workspace
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   </section>
 
   <!-- UNIFIED APP SHELL -->
-  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row">
-    <aside class="w-full md:w-64 bg-panel border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between shrink-0">
+  <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row bg-obsidian">
+    <!-- RBAC Sidebar -->
+    <aside class="w-full md:w-68 bg-panel border-b md:border-b-0 md:border-r border-slate-800/90 flex flex-col justify-between shrink-0">
       <div>
-        <div class="p-5 border-b border-slate-800 flex items-center justify-between">
-          <div>
-            <span class="text-lg font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
-            <span id="db-mode-badge" class="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
-              Connecting...
-            </span>
+        <!-- Brand Header -->
+        <div class="h-16 px-5 border-b border-slate-800/90 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-sm">
+              H
+            </div>
+            <span class="text-base font-bold tracking-tight text-white">Hotel<span class="text-sky-400">OS</span></span>
           </div>
-        </div>
-
-        <div class="px-5 py-3.5 bg-obsidian/50 border-b border-slate-800">
-          <p id="current-user-name" class="text-sm font-semibold text-white truncate">User</p>
-          <span id="current-user-role-badge" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            ROLE
+          <span id="db-mode-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
+            Syncing
           </span>
         </div>
 
-        <nav id="sidebar-nav" class="p-3 space-y-1"></nav>
+        <!-- Active Profile Card -->
+        <div class="m-3 p-3.5 rounded-xl bg-obsidian/80 border border-slate-800/90">
+          <div class="flex items-center gap-3">
+            <div id="user-avatar" class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs flex items-center justify-center shrink-0">
+              MA
+            </div>
+            <div class="min-w-0">
+              <p id="current-user-name" class="text-sm font-semibold text-white truncate">User</p>
+              <span id="current-user-role-badge" class="inline-block mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                ROLE
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Navigation Label -->
+        <div class="px-5 pt-2 pb-1">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Operations Menu</span>
+        </div>
+
+        <!-- Dynamic RBAC Navigation Links -->
+        <nav id="sidebar-nav" class="px-3 pb-4 space-y-1"></nav>
       </div>
 
-      <div class="p-4 border-t border-slate-800">
+      <div class="p-4 border-t border-slate-800/90">
         <button id="logout-btn"
-          class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-slate-300 text-xs font-medium transition cursor-pointer">
+          class="w-full py-2 px-3 rounded-xl bg-slate-800/70 hover:bg-rose-500/15 hover:text-rose-300 border border-slate-700/70 hover:border-rose-500/30 text-slate-300 text-xs font-medium transition cursor-pointer">
           Sign Out
         </button>
       </div>
     </aside>
 
+    <!-- Main Workspace -->
     <main class="flex-1 flex flex-col min-w-0">
-      <header class="h-16 px-6 bg-panel/60 border-b border-slate-800 flex items-center justify-between">
+      <header class="h-16 px-6 bg-panel/70 backdrop-blur border-b border-slate-800/90 flex items-center justify-between gap-4">
         <div>
-          <h2 id="module-title" class="text-lg font-semibold text-white">Dashboard</h2>
+          <h2 id="module-title" class="text-base sm:text-lg font-bold text-white tracking-tight">Dashboard</h2>
           <p id="module-subtitle" class="text-xs text-slate-400">Role-based workspace</p>
         </div>
-        <div id="header-actions" class="flex items-center gap-2"></div>
+        <div class="flex items-center gap-3">
+          <span id="live-clock" class="hidden sm:inline-block text-xs font-mono text-slate-400 bg-obsidian px-3 py-1.5 rounded-lg border border-slate-800"></span>
+          <div id="header-actions" class="flex items-center gap-2"></div>
+        </div>
       </header>
 
-      <div id="module-container" class="p-6 flex-1 overflow-y-auto">
-        <div class="text-sm text-slate-400">Loading module...</div>
-      </div>
+      <!-- Active Module Container -->
+      <div id="module-container" class="p-6 flex-1 overflow-y-auto"></div>
     </main>
   </div>
 
-  <div id="modal-backdrop" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+  <!-- Modal Container -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
     <div id="modal-content" class="bg-panel border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
   </div>
 
