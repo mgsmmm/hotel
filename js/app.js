@@ -64,19 +64,12 @@ const appState = {
   user: null,
   activeModule: "roomGrid",
   activeParams: {},
-  rooms: [
-    { id: "r101", roomNumber: "101", type: "Standard", rate: 2500, status: "available", rush: false, assignedTo: "" },
-    { id: "r102", roomNumber: "102", type: "Standard", rate: 2500, status: "occupied", rush: false, assignedTo: "" },
-    { id: "r103", roomNumber: "103", type: "Deluxe", rate: 3800, status: "dirty", rush: true, assignedTo: "Maria Santos" },
-    { id: "r201", roomNumber: "201", type: "Deluxe", rate: 3800, status: "available", rush: false, assignedTo: "" },
-    { id: "r202", roomNumber: "202", type: "Suite", rate: 6200, status: "occupied", rush: false, assignedTo: "" },
-    { id: "r203", roomNumber: "203", type: "Suite", rate: 6200, status: "maintenance", rush: false, assignedTo: "Maria Santos" }
-  ],
+  rooms: [],
   bookings: [],
   folioItems: [],
   payments: [],
   staffUsers: JSON.parse(localStorage.getItem("hotelos_staff_users") || "null") || [...DEFAULT_ACCOUNTS],
-  settings: [{ id: "general", taxRate: 12, currency: "₱", hotelName: "HotelOS Grand" }]
+  settings: [{ id: "general", taxRate: 12, currency: "₱", hotelName: "GrandStay Hotel" }]
 };
 
 let dbService = null;
@@ -248,14 +241,8 @@ window.doLogin = function () {
     }
   }
 
-  if (!matched) {
-    errEl.textContent = "Account not found. Check your username or create a Guest account.";
-    errEl.classList.remove("hidden");
-    return;
-  }
-
-  if (password !== (matched.password || "mercado0919")) {
-    errEl.textContent = "Incorrect password.";
+  if (!matched || password !== (matched.password || "mercado0919")) {
+    errEl.textContent = "Invalid username/password (or please sign up).";
     errEl.classList.remove("hidden");
     return;
   }
