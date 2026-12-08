@@ -1,13 +1,16 @@
 import { isFirebaseConfigured } from "./config/firebase.js";
 import {
+  ROLES,
   PERMISSION_MATRIX,
   canAccessModule,
   getDefaultModuleForRole
 } from "./config/permissions.js";
-import { ensureSeedData, subscribeCollection } from "./services/db.js";
+import { ensureSeedData, subscribeCollection, createRecord } from "./services/db.js";
 import {
+  DEFAULT_ACCOUNTS,
   getCurrentUser,
   loginWithCredentials,
+  setSessionUser,
   logoutUser,
   getRoleDisplayName
 } from "./services/auth.js";
@@ -45,10 +48,12 @@ const unsubscribers = [];
 
 const loginView = document.getElementById("login-view");
 const appShell = document.getElementById("app-shell");
+const tabSignin = document.getElementById("tab-signin");
+const tabSignup = document.getElementById("tab-signup");
 const loginForm = document.getElementById("login-form");
+const signupForm = document.getElementById("signup-form");
 const loginError = document.getElementById("login-error");
-const passwordInput = document.getElementById("login-password");
-const togglePasswordBtn = document.getElementById("toggle-password-btn");
+const signupError = document.getElementById("signup-error");
 const sidebarNav = document.getElementById("sidebar-nav");
 const moduleTitle = document.getElementById("module-title");
 const moduleSubtitle = document.getElementById("module-subtitle");
@@ -56,24 +61,48 @@ const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
 
-// Live Header Clock
+// Live Clock
 function updateClock() {
   const el = document.getElementById("live-clock");
   if (!el) return;
-  const now = new Date();
-  el.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  el.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 setInterval(updateClock, 1000);
 updateClock();
 
-// Show / Hide Password Toggle
-if (togglePasswordBtn && passwordInput) {
-  togglePasswordBtn.addEventListener("click", () => {
-    const isHidden = passwordInput.type === "password";
-    passwordInput.type = isHidden ? "text" : "password";
-    togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
+// Auth Tabs Switcher (Sign In vs Create Guest Account)
+if (tabSignin && tabSignup) {
+  tabSignin.addEventListener("click", () => {
+    tabSignin.className = "py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer";
+    tabSignup.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
+    loginForm.classList.remove("hidden");
+    signupForm.classList.add("hidden");
+    loginError.classList.add("hidden");
+  });
+
+  tabSignup.addEventListener("click", () => {
+    tabSignup.className = "py-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition cursor-pointer";
+    tabSignin.className = "py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer";
+    signupForm.classList.remove("hidden");
+    loginForm.classList.add("hidden");
+    signupError.classList.add("hidden");
   });
 }
+
+// Show / Hide Password Toggles
+function bindPasswordToggle(btnId, inputId) {
+  const btn = document.getElementById(btnId);
+  const input = document.getElementById(inputId);
+  if (btn && input) {
+    btn.addEventListener("click", () => {
+      const isHidden = input.type === "password";
+      input.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "Hide" : "Show";
+    });
+  }
+}
+bindPasswordToggle("toggle-password-btn", "login-password");
+bindPasswordToggle("toggle-signup-password-btn", "signup-password");
 
 const helpers = {
   navigateTo(moduleKey, params = {}) {
@@ -139,6 +168,11 @@ function renderSidebar() {
     canAccessModule(role, key)
   );
 
+  const menuLabel = document.getElementById("sidebar-menu-label");
+  if (menuLabel) {
+    menuLabel.textContent = role === ROLES.GUEST ? "Guest Portal" : "Operations Menu";
+  }
+
   sidebarNav.innerHTML = entries
     .map(([key, config]) => {
       const isActive = appState.activeModule === key;
@@ -146,7 +180,7 @@ function renderSidebar() {
         <button data-nav-module="${key}"
           class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${
             isActive
-              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30 shadow-xs"
+              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
               : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent"
           }">
           <span>${config.label}</span>
@@ -234,7 +268,7 @@ function enterApp(user) {
   renderActiveModule();
 }
 
-// Form Submit Handler
+// Sign In Submit
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   loginError.classList.add("hidden");
@@ -249,6 +283,40 @@ loginForm.addEventListener("submit", (e) => {
     loginError.textContent = err.message;
     loginError.classList.remove("hidden");
   }
+});
+
+// Guest Sign-Up Submit
+signupForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  signupError.classList.add("hidden");
+
+  const name = document.getElementById("signup-name").value.trim();
+  const phone = document.getElementById("signup-phone").value.trim();
+  const email = document.getElementById("signup-email").value.trim();
+  const username = document.getElementById("signup-username").value.trim().toLowerCase();
+  const password = document.getElementById("signup-password").value.trim();
+
+  const existing = [...appState.staffUsers, ...DEFAULT_ACCOUNTS].some(
+    (u) => (u.username || "").toLowerCase() === username
+  );
+
+  if (existing) {
+    signupError.textContent = "That username is already taken. Please choose another.";
+    signupError.classList.remove("hidden");
+    return;
+  }
+
+  const newGuest = await createRecord("staff_users", {
+    name,
+    phone,
+    email,
+    username,
+    password,
+    role: ROLES.GUEST
+  });
+
+  const sessionUser = setSessionUser(newGuest);
+  enterApp(sessionUser);
 });
 
 document.getElementById("logout-btn").addEventListener("click", () => {
