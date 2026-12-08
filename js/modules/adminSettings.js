@@ -1,4 +1,4 @@
-import { createRecord, updateRecord, deleteRecord } from "../services/db.js";
+import { createRecord, updateRecord, deleteRecord, hashPassword } from "../services/db.js";
 
 const ROLE_LABELS = {
   admin: "Administrator",
@@ -51,7 +51,7 @@ export function renderAdminSettings(container, state, helpers) {
         <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
           <div>
             <h3 class="text-base font-bold text-white">Staff & Guest Accounts</h3>
-            <p class="text-[11px] text-slate-400">Edit usernames, passwords, roles, or add accounts (${staffUsers.length} total)</p>
+            <p class="text-[11px] text-slate-400">Manage usernames, passwords, and roles (${staffUsers.length} total)</p>
           </div>
           <button type="button" id="open-add-user-btn"
             class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer shrink-0">
@@ -72,31 +72,31 @@ export function renderAdminSettings(container, state, helpers) {
               : filteredUsers
                   .map(
                     (u) => `
-                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-panel border border-slate-800 hover:border-slate-700 transition text-xs">
-                      <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                          <p class="font-semibold text-white truncate">${u.name}</p>
-                          <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-medium shrink-0">
-                            ${ROLE_LABELS[u.role] || u.role}
-                          </span>
+                      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-panel border border-slate-800 hover:border-slate-700 transition text-xs">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <p class="font-semibold text-white truncate">${u.name}</p>
+                            <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-medium shrink-0">
+                              ${ROLE_LABELS[u.role] || u.role}
+                            </span>
+                          </div>
+                          <p class="text-slate-400 mt-0.5 truncate">
+                            Username: <span class="font-mono text-slate-300">${u.username}</span>${u.phone ? ` • ${u.phone}` : ""}
+                          </p>
                         </div>
-                        <p class="text-slate-400 mt-0.5 truncate">
-                          User: <span class="font-mono text-slate-300">${u.username}</span> • Pass: <span class="font-mono text-slate-300">${u.password || "mercado0919"}</span>
-                        </p>
-                      </div>
 
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-edit-user="${u.id}"
-                          class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-medium text-[11px] cursor-pointer">
-                          Edit
-                        </button>
-                        <button type="button" data-del-user="${u.id}"
-                          class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-medium text-[11px] cursor-pointer">
-                          Delete
-                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button type="button" data-edit-user="${u.id}"
+                            class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-medium text-[11px] cursor-pointer">
+                            Edit
+                          </button>
+                          <button type="button" data-del-user="${u.id}"
+                            class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-medium text-[11px] cursor-pointer">
+                            Delete
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  `
+                    `
                   )
                   .join("")
           }
@@ -207,8 +207,10 @@ export function renderAdminSettings(container, state, helpers) {
   // Update Tax Rate
   document.getElementById("tax-form").onsubmit = async (e) => {
     e.preventDefault();
-    await updateRecord("settings", cfg.id, { taxRate: Number(document.getElementById("cfg-tax").value) });
-    alert("Tax rate updated!");
+    const nextTax = Number(document.getElementById("cfg-tax").value);
+    if (!confirm(`Confirm updating tax rate to ${nextTax}%?`)) return;
+    await updateRecord("settings", cfg.id, { taxRate: nextTax });
+    alert(`Tax rate updated to ${nextTax}%.`);
   };
 
   // Add New User Modal
@@ -228,7 +230,14 @@ export function renderAdminSettings(container, state, helpers) {
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">Password</label>
-            <input id="au-pass" required value="mercado0919" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            <div class="relative">
+              <input id="au-pass" type="password" required placeholder="Enter password"
+                class="w-full pl-3 pr-14 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <button type="button" onclick="window.togglePassField && window.togglePassField('au-pass', this)"
+                class="absolute inset-y-0 right-1.5 my-auto h-6 px-2 rounded bg-slate-800 text-[10px] text-slate-300 cursor-pointer">
+                Show
+              </button>
+            </div>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -256,18 +265,30 @@ export function renderAdminSettings(container, state, helpers) {
     document.getElementById("cancel-user-modal").onclick = () => helpers.closeModal();
     document.getElementById("modal-add-user").onsubmit = async (e) => {
       e.preventDefault();
+      const name = document.getElementById("au-name").value.trim();
+      const username = document.getElementById("au-user").value.trim().toLowerCase();
+      const rawPass = document.getElementById("au-pass").value.trim();
+      const role = document.getElementById("au-role").value;
+      const phone = document.getElementById("au-phone").value.trim();
+
+      if (!confirm(`Confirm creating ${ROLE_LABELS[role] || role} account for "${name}" (${username})?`)) {
+        return;
+      }
+
+      const hashedPassword = await hashPassword(rawPass);
       await createRecord("staff_users", {
-        name: document.getElementById("au-name").value.trim(),
-        username: document.getElementById("au-user").value.trim().toLowerCase(),
-        password: document.getElementById("au-pass").value.trim(),
-        role: document.getElementById("au-role").value,
-        phone: document.getElementById("au-phone").value.trim()
+        name,
+        username,
+        password: hashedPassword,
+        role,
+        phone
       });
       helpers.closeModal();
+      alert(`Account "${name}" created.`);
     };
   };
 
-  // Edit Existing User Modal (Name, Username, Password, Role, Phone)
+  // Edit Existing User Modal (Two-Step Confirmation + Password Hashing)
   container.querySelectorAll("[data-edit-user]").forEach((btn) => {
     btn.onclick = () => {
       const target = staffUsers.find((u) => u.id === btn.dataset.editUser);
@@ -275,7 +296,7 @@ export function renderAdminSettings(container, state, helpers) {
 
       helpers.openModal(`
         <h3 class="text-lg font-bold text-white mb-1">Edit Account — ${target.name}</h3>
-        <p class="text-xs text-slate-400 mb-4">Modify name, username, password, or access role</p>
+        <p class="text-xs text-slate-400 mb-4">Leave New Password blank to keep the existing password</p>
         <form id="modal-edit-user" class="space-y-3.5">
           <div>
             <label class="block text-xs text-slate-400 mb-1">Full Name</label>
@@ -287,8 +308,15 @@ export function renderAdminSettings(container, state, helpers) {
               <input id="eu-user" required value="${target.username || ""}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Password</label>
-              <input id="eu-pass" required value="${target.password || "mercado0919"}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <label class="block text-xs text-slate-400 mb-1">New Password (Optional)</label>
+              <div class="relative">
+                <input id="eu-pass" type="password" placeholder="Leave blank to keep current"
+                  class="w-full pl-3 pr-14 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+                <button type="button" onclick="window.togglePassField && window.togglePassField('eu-pass', this)"
+                  class="absolute inset-y-0 right-1.5 my-auto h-6 px-2 rounded bg-slate-800 text-[10px] text-slate-300 cursor-pointer">
+                  Show
+                </button>
+              </div>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -306,24 +334,71 @@ export function renderAdminSettings(container, state, helpers) {
               <input id="eu-phone" value="${target.phone || ""}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
           </div>
-          <div class="flex justify-end gap-2 pt-2">
+
+          <!-- Built-in Confirmation Box -->
+          <div id="edit-user-confirm-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
+            <p class="font-semibold text-amber-300">Confirm Account Changes?</p>
+            <p id="edit-user-confirm-summary" class="text-slate-300 leading-relaxed"></p>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="back-edit-user" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 cursor-pointer">Go Back</button>
+              <button type="button" id="confirm-save-user" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold cursor-pointer">Yes, Save Changes</button>
+            </div>
+          </div>
+
+          <div id="edit-user-actions" class="flex justify-end gap-2 pt-2">
             <button type="button" id="cancel-edit-user" class="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-            <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Save Changes</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Review & Save</button>
           </div>
         </form>
       `);
 
       document.getElementById("cancel-edit-user").onclick = () => helpers.closeModal();
-      document.getElementById("modal-edit-user").onsubmit = async (e) => {
+
+      // Step 1: Show Confirmation Summary
+      document.getElementById("modal-edit-user").onsubmit = (e) => {
         e.preventDefault();
-        await updateRecord("staff_users", target.id, {
-          name: document.getElementById("eu-name").value.trim(),
-          username: document.getElementById("eu-user").value.trim().toLowerCase(),
-          password: document.getElementById("eu-pass").value.trim(),
-          role: document.getElementById("eu-role").value,
-          phone: document.getElementById("eu-phone").value.trim()
-        });
+        const nextName = document.getElementById("eu-name").value.trim();
+        const nextUser = document.getElementById("eu-user").value.trim().toLowerCase();
+        const nextPass = document.getElementById("eu-pass").value.trim();
+        const nextRole = document.getElementById("eu-role").value;
+
+        document.getElementById("edit-user-confirm-summary").innerHTML = `
+          Name: <strong>${nextName}</strong><br/>
+          Username: <strong class="font-mono">${nextUser}</strong><br/>
+          Role: <strong>${ROLE_LABELS[nextRole] || nextRole}</strong><br/>
+          Password: <strong>${nextPass ? "Will be updated" : "Unchanged"}</strong>
+        `;
+        document.getElementById("edit-user-actions").classList.add("hidden");
+        document.getElementById("edit-user-confirm-box").classList.remove("hidden");
+      };
+
+      document.getElementById("back-edit-user").onclick = () => {
+        document.getElementById("edit-user-confirm-box").classList.add("hidden");
+        document.getElementById("edit-user-actions").classList.remove("hidden");
+      };
+
+      // Step 2: Commit Changes After Confirmation
+      document.getElementById("confirm-save-user").onclick = async () => {
+        const nextName = document.getElementById("eu-name").value.trim();
+        const nextUser = document.getElementById("eu-user").value.trim().toLowerCase();
+        const rawPass = document.getElementById("eu-pass").value.trim();
+        const nextRole = document.getElementById("eu-role").value;
+        const nextPhone = document.getElementById("eu-phone").value.trim();
+
+        const patch = {
+          name: nextName,
+          username: nextUser,
+          role: nextRole,
+          phone: nextPhone
+        };
+
+        if (rawPass) {
+          patch.password = await hashPassword(rawPass);
+        }
+
+        await updateRecord("staff_users", target.id, patch);
         helpers.closeModal();
+        alert(`Saved changes for "${nextName}".`);
       };
     };
   });
@@ -343,7 +418,7 @@ export function renderAdminSettings(container, state, helpers) {
     };
   });
 
-  // Edit Room Nightly Rate Only (With Optional Apply-to-All-in-Tier Checkbox)
+  // Edit Room Nightly Rate Only
   container.querySelectorAll("[data-edit-rate]").forEach((btn) => {
     btn.onclick = () => {
       const room = rooms.find((r) => r.id === btn.dataset.editRate);
