@@ -9,102 +9,130 @@ export function renderGuestPortal(container, state) {
   const myBookings = bookings.filter(
     (b) =>
       b.status !== "checked_out" &&
-      (b.guestUsername === user.username || b.guestName.toLowerCase().includes(user.name.toLowerCase()))
+      (b.guestUsername === user.username ||
+        b.guestName.toLowerCase().includes(user.name.toLowerCase()))
   );
 
   const today = new Date().toISOString().split("T")[0];
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
 
   container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 h-fit">
-        <span class="text-[11px] px-2.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          Guest Self-Service
-        </span>
-        <h3 class="text-base font-bold text-white mt-2 mb-1">Book a Room</h3>
-        <p class="text-xs text-slate-400 mb-4">Reserve an available room directly with Front Desk.</p>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Guest Room Reservation Form -->
+      <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            Online Reservation
+          </span>
+          <span class="text-xs text-slate-400">${availableRooms.length} rooms open</span>
+        </div>
 
-        <form id="guest-book-form" class="space-y-3.5">
+        <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Complete your guest details and select your stay dates.</p>
+
+        <form id="guest-book-form" class="space-y-4">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Guest Full Name</label>
-            <input id="gb-name" type="text" required value="${user.name}"
-              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Guest Full Name</label>
+            <input id="gb-name" type="text" required value="${user.name || ""}"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Contact Number</label>
+              <input id="gb-phone" type="tel" required value="${user.phone || ""}" placeholder="0917-000-0000"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Email Address</label>
+              <input id="gb-email" type="email" required value="${user.email || ""}" placeholder="guest@email.com"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+            </div>
           </div>
 
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Contact Number</label>
-            <input id="gb-phone" type="text" required placeholder="0917-000-0000"
-              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
-          </div>
-
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Choose Room</label>
-            <select id="gb-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Select Room</label>
+            <select id="gb-room" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
               ${
                 availableRooms.length === 0
                   ? `<option value="">No rooms available right now</option>`
                   : availableRooms
                       .map(
                         (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.type} (${currency}${Number(r.rate).toLocaleString()}/night)</option>`
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
                       )
                       .join("")
               }
             </select>
           </div>
 
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Check-In</label>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Check-In Date</label>
               <input id="gb-in" type="date" value="${today}" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
             </div>
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Check-Out</label>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Check-Out Date</label>
               <input id="gb-out" type="date" value="${tomorrow}" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
             </div>
           </div>
 
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Special Requests (Optional)</label>
+            <input id="gb-notes" type="text" placeholder="Extra pillows, late arrival, etc."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+          </div>
+
           <button type="submit" ${availableRooms.length === 0 ? "disabled" : ""}
-            class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm transition">
-            Submit Reservation
+            class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
+            Confirm Room Reservation
           </button>
         </form>
       </div>
 
-      <div class="lg:col-span-2 space-y-5">
-        <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-          <h3 class="text-base font-bold text-white mb-1">My Active Reservations & Stay</h3>
-          <p class="text-xs text-slate-400 mb-4">View your room assignment and live running charges</p>
+      <!-- Guest Active Bookings & Running Folio -->
+      <div class="lg:col-span-7 space-y-5">
+        <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
+          <h3 class="text-lg font-bold text-white">My Reservations & Billing</h3>
+          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, contact details on file, and stay charges</p>
 
           ${
             myBookings.length === 0
-              ? `<div class="py-10 text-center text-xs text-slate-500">You have no active bookings yet. Use the form on the left to reserve a room.</div>`
+              ? `<div class="py-12 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
+                  <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
+                  <p class="text-xs text-slate-500 mt-1">Fill out the reservation form on the left to book your room.</p>
+                </div>`
               : myBookings
                   .map((b) => {
                     const items = folioItems.filter((f) => f.bookingId === b.id && !f.voided);
                     const sub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
                     const total = sub + sub * (taxRate / 100);
                     return `
-                      <div class="p-4 rounded-xl bg-obsidian/70 border border-slate-800 mb-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                      <div class="p-5 rounded-xl bg-obsidian/80 border border-slate-800 mb-4">
+                        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-800">
                           <div>
-                            <span class="text-base font-bold text-white">Room ${b.roomNumber}</span>
-                            <span class="ml-2 text-xs px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 capitalize">
-                              ${b.status.replace("_", " ")}
-                            </span>
-                            <p class="text-xs text-slate-400 mt-1">${b.checkIn} → ${b.checkOut} (${b.nights} night(s))</p>
+                            <div class="flex items-center gap-2">
+                              <span class="text-base font-bold text-white">Room ${b.roomNumber}</span>
+                              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 capitalize">
+                                ${b.status.replace("_", " ")}
+                              </span>
+                            </div>
+                            <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone || "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} → ${b.checkOut} (${b.nights} night(s))</p>
+                            ${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
                           </div>
                           <div class="text-right">
                             <p class="text-[11px] text-slate-400">Estimated Total (incl. ${taxRate}% tax)</p>
                             <p class="text-lg font-bold text-sky-400">${currency}${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
                           </div>
                         </div>
-                        <div class="mt-3 space-y-1">
+                        <div class="mt-3 space-y-1.5">
                           ${
                             items.length === 0
-                              ? `<p class="text-xs text-slate-500">Room charges will post upon Front Desk check-in.</p>`
+                              ? `<p class="text-xs text-slate-500">Room charges will appear once Front Desk checks you in.</p>`
                               : items
                                   .map(
                                     (i) => `
@@ -143,12 +171,14 @@ export function renderGuestPortal(container, state) {
       guestName: document.getElementById("gb-name").value.trim(),
       guestUsername: user.username,
       guestPhone: document.getElementById("gb-phone").value.trim(),
+      guestEmail: document.getElementById("gb-email").value.trim(),
+      notes: document.getElementById("gb-notes").value.trim(),
       checkIn,
       checkOut,
       nights,
       status: "reserved"
     });
 
-    alert(`Reservation submitted for Room ${room.roomNumber}! Front Desk will check you in upon arrival.`);
+    alert(`Reservation confirmed for Room ${room.roomNumber}! Front Desk will process your check-in.`);
   };
 }
