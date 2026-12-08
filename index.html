@@ -18,7 +18,6 @@
             obsidian: '#060911',
             panel: '#0d1320',
             card: '#131b2e',
-            borderline: '#1e293b',
             accent: '#38bdf8'
           }
         }
@@ -29,7 +28,7 @@
 </head>
 <body class="bg-obsidian text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
 
-  <!-- LOGIN VIEW -->
+  <!-- LOGIN & GUEST SIGN-UP VIEW -->
   <section id="login-view" class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
     <!-- Left Executive Brand Column -->
     <div class="hidden lg:flex lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#0a1224] via-[#070b14] to-[#04060b] border-r border-slate-800/80 p-12 flex-col justify-between">
@@ -52,24 +51,24 @@
           Cloud Firestore Synchronized
         </span>
         <h2 class="text-3xl font-bold tracking-tight text-white leading-tight">
-          Unified Front Desk, Housekeeping & Guest Billing.
+          Unified Front Desk, Housekeeping & Guest Booking Portal.
         </h2>
         <p class="text-sm text-slate-400 leading-relaxed">
-          Real-time room occupancy tracking, automated guest folios, rush housekeeping dispatch, and role-based access control in one workspace.
+          Guests can create an account to book rooms online, while Staff and Administrators manage live occupancy, folios, and property operations.
         </p>
 
         <div class="grid grid-cols-3 gap-3 pt-4 border-t border-slate-800/80">
           <div>
-            <p class="text-xs font-semibold text-white">RBAC Security</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">4 isolated portals</p>
+            <p class="text-xs font-semibold text-white">Guest Portal</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Self-service booking</p>
           </div>
           <div>
-            <p class="text-xs font-semibold text-white">Live Folios</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Instant POS & tax</p>
+            <p class="text-xs font-semibold text-white">Staff Desk</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Check-in & POS</p>
           </div>
           <div>
-            <p class="text-xs font-semibold text-white">Room Grid</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Live status sync</p>
+            <p class="text-xs font-semibold text-white">Admin Suite</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Full system control</p>
           </div>
         </div>
       </div>
@@ -79,7 +78,7 @@
       </p>
     </div>
 
-    <!-- Right Sign-In Form Column -->
+    <!-- Right Auth Column -->
     <div class="lg:col-span-6 flex items-center justify-center p-6 sm:p-12 bg-obsidian">
       <div class="w-full max-w-md">
         <div class="lg:hidden flex items-center gap-3 mb-8">
@@ -90,12 +89,25 @@
         </div>
 
         <div class="bg-panel/90 border border-slate-800/90 rounded-2xl p-8 shadow-2xl">
-          <div class="mb-6">
-            <h1 class="text-2xl font-bold tracking-tight text-white">Welcome back</h1>
-            <p class="text-sm text-slate-400 mt-1">Sign in with your assigned portal credentials</p>
+          <!-- Mode Tabs: Sign In vs Create Guest Account -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-slate-800 mb-6">
+            <button type="button" id="tab-signin"
+              class="py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
+              Sign In
+            </button>
+            <button type="button" id="tab-signup"
+              class="py-2 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent text-xs font-semibold transition cursor-pointer">
+              Create Guest Account
+            </button>
           </div>
 
+          <!-- SIGN IN FORM -->
           <form id="login-form" class="space-y-4">
+            <div class="mb-2">
+              <h1 class="text-xl font-bold tracking-tight text-white">Welcome back</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Sign in with your Guest, Staff, or Admin credentials</p>
+            </div>
+
             <div>
               <label for="login-username" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                 Username
@@ -120,9 +132,61 @@
 
             <div id="login-error" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300"></div>
 
-            <button type="submit" id="login-submit-btn"
+            <button type="submit"
               class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
-              Sign In to Workspace
+              Sign In
+            </button>
+          </form>
+
+          <!-- GUEST SIGN-UP FORM -->
+          <form id="signup-form" class="hidden space-y-3.5">
+            <div class="mb-2">
+              <h1 class="text-xl font-bold tracking-tight text-white">Create Guest Account</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Register to book rooms and manage your reservations</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Full Name</label>
+              <input id="signup-name" type="text" required placeholder="Juan Dela Cruz"
+                class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Contact Number</label>
+                <input id="signup-phone" type="tel" required placeholder="0917-000-0000"
+                  class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Email Address</label>
+                <input id="signup-email" type="email" required placeholder="you@email.com"
+                  class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Username</label>
+              <input id="signup-username" type="text" required autocomplete="username" placeholder="Choose a username"
+                class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Password</label>
+              <div class="relative">
+                <input id="signup-password" type="password" required minlength="4" autocomplete="new-password" placeholder="Create password"
+                  class="w-full pl-3.5 pr-16 py-2 rounded-xl bg-obsidian border border-slate-700/90 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+                <button type="button" id="toggle-signup-password-btn"
+                  class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition cursor-pointer">
+                  Show
+                </button>
+              </div>
+            </div>
+
+            <div id="signup-error" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300"></div>
+
+            <button type="submit"
+              class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-semibold text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+              Create Account & Continue
             </button>
           </form>
         </div>
@@ -135,7 +199,6 @@
     <!-- RBAC Sidebar -->
     <aside class="w-full md:w-68 bg-panel border-b md:border-b-0 md:border-r border-slate-800/90 flex flex-col justify-between shrink-0">
       <div>
-        <!-- Brand Header -->
         <div class="h-16 px-5 border-b border-slate-800/90 flex items-center justify-between">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-sm">
@@ -148,11 +211,10 @@
           </span>
         </div>
 
-        <!-- Active Profile Card -->
         <div class="m-3 p-3.5 rounded-xl bg-obsidian/80 border border-slate-800/90">
           <div class="flex items-center gap-3">
             <div id="user-avatar" class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs flex items-center justify-center shrink-0">
-              MA
+              U
             </div>
             <div class="min-w-0">
               <p id="current-user-name" class="text-sm font-semibold text-white truncate">User</p>
@@ -163,12 +225,10 @@
           </div>
         </div>
 
-        <!-- Navigation Label -->
         <div class="px-5 pt-2 pb-1">
-          <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Operations Menu</span>
+          <span id="sidebar-menu-label" class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Workspace</span>
         </div>
 
-        <!-- Dynamic RBAC Navigation Links -->
         <nav id="sidebar-nav" class="px-3 pb-4 space-y-1"></nav>
       </div>
 
@@ -193,13 +253,12 @@
         </div>
       </header>
 
-      <!-- Active Module Container -->
       <div id="module-container" class="p-6 flex-1 overflow-y-auto"></div>
     </main>
   </div>
 
   <!-- Modal Container -->
-  <div id="modal-backdrop" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+  <div id="modal-backdrop" class="fixed inset-0 bg-black/75 hidden items-center justify-center p-4 z-50">
     <div id="modal-content" class="bg-panel border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
   </div>
 
