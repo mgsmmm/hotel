@@ -3,10 +3,36 @@ import { ROLES, ROLE_LABELS } from "../config/permissions.js";
 const SESSION_KEY = "hotelos_current_user";
 
 export const DEFAULT_ACCOUNTS = [
-  { id: "u1", name: "Mark Admin", username: "mark123admin", password: "mercado0919", role: ROLES.ADMIN },
-  { id: "u2", name: "Mark Staff", username: "mark123staff", password: "mercado0919", role: ROLES.FRONT_DESK },
-  { id: "u3", name: "Mark Guest", username: "mark123guest", password: "mercado0919", role: ROLES.GUEST },
-  { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: ROLES.HOUSEKEEPING }
+  {
+    id: "u1",
+    name: "Mark Admin",
+    username: "mark123admin",
+    password: "mercado0919",
+    role: ROLES.ADMIN
+  },
+  {
+    id: "u2",
+    name: "Mark Staff",
+    username: "mark123staff",
+    password: "mercado0919",
+    role: ROLES.FRONT_DESK
+  },
+  {
+    id: "u3",
+    name: "Mark Guest",
+    username: "mark123guest",
+    phone: "0917-000-0000",
+    email: "guest@hotel.com",
+    password: "mercado0919",
+    role: ROLES.GUEST
+  },
+  {
+    id: "u4",
+    name: "Maria Santos",
+    username: "mark123housekeeping",
+    password: "mercado0919",
+    role: ROLES.HOUSEKEEPING
+  }
 ];
 
 function detectRoleFromUsername(username) {
@@ -45,7 +71,7 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
   }
 
   if (!matched) {
-    throw new Error("Account not found. Check your username.");
+    throw new Error("Account not found. Check your username or create a Guest account.");
   }
 
   if (password !== (matched.password || "mercado0919")) {
@@ -56,9 +82,24 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
     id: matched.id,
     name: matched.name,
     username: matched.username || matched.email,
+    phone: matched.phone || "",
+    email: matched.email || "",
     role: matched.role
   };
 
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+  return safeUser;
+}
+
+export function setSessionUser(userObj) {
+  const safeUser = {
+    id: userObj.id,
+    name: userObj.name,
+    username: userObj.username,
+    phone: userObj.phone || "",
+    email: userObj.email || "",
+    role: userObj.role
+  };
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
   return safeUser;
 }
