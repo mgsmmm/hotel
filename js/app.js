@@ -84,6 +84,18 @@ const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
 
+async function hashPassword(plain) {
+  const text = String(plain || "").trim();
+  if (!text) return "";
+  if (/^[a-f0-9]{64}$/i.test(text)) return text.toLowerCase();
+
+  const encoded = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 function getDefaultModule(role) {
   if (role === "guest") return "guestPortal";
   if (role === "housekeeping") return "housekeeping";
@@ -211,8 +223,8 @@ function enterApp(user) {
   renderActiveModule();
 }
 
-// LOGIN HANDLER
-window.doLogin = function () {
+// LOGIN HANDLER (Verifies SHA-256 Password Hash)
+window.doLogin = async function () {
   const errEl = document.getElementById("login-error");
   errEl.classList.add("hidden");
 
@@ -225,8 +237,14 @@ window.doLogin = function () {
     return;
   }
 
-  const allAccounts = [...appState.staffUsers, ...DEFAULT_ACCOUNTS];
-  let matched = allAccounts.find((u) => (u.username || u.email || "").toLowerCase() === username);
+  let matched = appState.staffUsers.find(
+    (u) => (u.username || u.email || "").toLowerCase() === username
+  );
+  if (!matched) {
+    matched = DEFAULT_ACCOUNTS.find(
+      (u) => (u.username || u.email || "").toLowerCase() === username
+    );
+  }
 
   if (!matched && username.startsWith("mark123")) {
     const inferred = detectRoleFromUsername(username);
@@ -241,7 +259,16 @@ window.doLogin = function () {
     }
   }
 
-  if (!matched || password !== (matched.password || "mercado0919")) {
+  if (!matched) {
+    errEl.textContent = "Invalid username/password (or please sign up).";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const storedHash = await hashPassword(matched.password || "mercado0919");
+  const inputHash = await hashPassword(password);
+
+  if (inputHash !== storedHash) {
     errEl.textContent = "Invalid username/password (or please sign up).";
     errEl.classList.remove("hidden");
     return;
@@ -257,7 +284,7 @@ window.doLogin = function () {
   });
 };
 
-// GUEST SIGN-UP HANDLER
+// GUEST SIGN-UP HANDLER (Hashes Password with SHA-256)
 window.doSignup = async function () {
   const errEl = document.getElementById("signup-error");
   errEl.classList.add("hidden");
@@ -283,13 +310,15 @@ window.doSignup = async function () {
     return;
   }
 
+  const hashedPassword = await hashPassword(password);
+
   const newGuest = {
     id: "g_" + Date.now(),
     name,
     phone,
     email,
     username,
-    password,
+    password: hashedPassword,
     role: "guest"
   };
 
@@ -300,7 +329,7 @@ window.doSignup = async function () {
         phone,
         email,
         username,
-        password,
+        password: hashedPassword,
         role: "guest"
       });
       newGuest.id = saved.id;
