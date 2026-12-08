@@ -49,23 +49,12 @@ const loginView = document.getElementById("login-view");
 const appShell = document.getElementById("app-shell");
 const loginForm = document.getElementById("login-form");
 const loginError = document.getElementById("login-error");
-const passwordInput = document.getElementById("login-password");
-const togglePasswordBtn = document.getElementById("toggle-password-btn");
 const sidebarNav = document.getElementById("sidebar-nav");
 const moduleTitle = document.getElementById("module-title");
 const moduleSubtitle = document.getElementById("module-subtitle");
 const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
-
-// Show / Hide Password Toggle
-if (togglePasswordBtn && passwordInput) {
-  togglePasswordBtn.addEventListener("click", () => {
-    const isHidden = passwordInput.type === "password";
-    passwordInput.type = isHidden ? "text" : "password";
-    togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
-  });
-}
 
 const helpers = {
   navigateTo(moduleKey, params = {}) {
@@ -200,6 +189,7 @@ function enterApp(user) {
   renderActiveModule();
 }
 
+// Attach Auth Handlers IMMEDIATELY so login never waits on network calls
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   loginError.classList.add("hidden");
@@ -229,14 +219,26 @@ document.getElementById("logout-btn").addEventListener("click", () => {
   loginView.classList.remove("hidden");
 });
 
-async function init() {
-  await ensureSeedData();
-  startRealtimeSubscriptions();
+// Restore session immediately if already logged in
+const existingUser = getCurrentUser();
+if (existingUser) {
+  enterApp(existingUser);
+}
 
-  const existingUser = getCurrentUser();
-  if (existingUser) {
-    enterApp(existingUser);
+// Initialize DB sync in background
+async function initDatabase() {
+  try {
+    await ensureSeedData();
+    startRealtimeSubscriptions();
+  } catch (err) {
+    console.error("Firestore init error (check Firestore Rules):", err);
+    const dbBadge = document.getElementById("db-mode-badge");
+    if (dbBadge) {
+      dbBadge.textContent = "Check Firestore Rules";
+      dbBadge.className =
+        "ml-2 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+    }
   }
 }
 
-init();
+initDatabase();
