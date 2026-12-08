@@ -17,7 +17,6 @@ export function renderGuestPortal(container, state) {
 
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Self-Service Room Reservation -->
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 h-fit">
         <span class="text-[11px] px-2.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
           Guest Self-Service
@@ -74,7 +73,6 @@ export function renderGuestPortal(container, state) {
         </form>
       </div>
 
-      <!-- My Bookings & Current Folio -->
       <div class="lg:col-span-2 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
           <h3 class="text-base font-bold text-white mb-1">My Active Reservations & Stay</h3>
