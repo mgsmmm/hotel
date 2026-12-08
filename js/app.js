@@ -38,7 +38,6 @@ const unsubscribers = [];
 
 const loginView = document.getElementById("login-view");
 const appShell = document.getElementById("app-shell");
-const loginForm = document.getElementById("login-form");
 const loginError = document.getElementById("login-error");
 const sidebarNav = document.getElementById("sidebar-nav");
 const moduleTitle = document.getElementById("module-title");
@@ -197,8 +196,7 @@ function enterApp(user) {
   renderActiveModule();
 }
 
-loginForm.addEventListener("submit", (e) => {
-  e.preventDefault();
+window.__appLogin = function () {
   loginError.classList.add("hidden");
   const username = document.getElementById("login-username").value;
   const password = document.getElementById("login-password").value;
@@ -210,7 +208,7 @@ loginForm.addEventListener("submit", (e) => {
     loginError.textContent = err.message;
     loginError.classList.remove("hidden");
   }
-});
+};
 
 document.getElementById("logout-btn").addEventListener("click", () => {
   logoutUser();
