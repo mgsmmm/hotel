@@ -58,9 +58,9 @@ function generateHotelRooms() {
       type: "Standard Room",
       description: ROOM_CATEGORY_INFO["Standard Room"].description,
       rate: 2500,
-      status: i === 2 ? "occupied" : i === 7 ? "dirty" : "available",
-      rush: i === 7,
-      assignedTo: i === 7 ? "Maria Santos" : ""
+      status: "available",
+      rush: false,
+      assignedTo: ""
     });
   }
   for (let i = 1; i <= 25; i++) {
@@ -72,7 +72,7 @@ function generateHotelRooms() {
       type: "Standard Room",
       description: ROOM_CATEGORY_INFO["Standard Room"].description,
       rate: 2500,
-      status: i === 5 ? "occupied" : i === 12 ? "dirty" : "available",
+      status: "available",
       rush: false,
       assignedTo: ""
     });
@@ -88,7 +88,7 @@ function generateHotelRooms() {
       type: "Superior Room",
       description: ROOM_CATEGORY_INFO["Superior Room"].description,
       rate: 3200,
-      status: i === 4 ? "occupied" : "available",
+      status: "available",
       rush: false,
       assignedTo: ""
     });
@@ -104,9 +104,9 @@ function generateHotelRooms() {
       type: "Deluxe Room",
       description: ROOM_CATEGORY_INFO["Deluxe Room"].description,
       rate: 3800,
-      status: i === 3 ? "dirty" : i === 6 ? "occupied" : "available",
-      rush: i === 3,
-      assignedTo: i === 3 ? "Maria Santos" : ""
+      status: "available",
+      rush: false,
+      assignedTo: ""
     });
   }
 
@@ -120,7 +120,7 @@ function generateHotelRooms() {
       type: "Executive / Club Room",
       description: ROOM_CATEGORY_INFO["Executive / Club Room"].description,
       rate: 4800,
-      status: i === 2 ? "occupied" : "available",
+      status: "available",
       rush: false,
       assignedTo: ""
     });
@@ -136,9 +136,9 @@ function generateHotelRooms() {
       type: "Family Room",
       description: ROOM_CATEGORY_INFO["Family Room"].description,
       rate: 5500,
-      status: i === 5 ? "maintenance" : "available",
+      status: "available",
       rush: false,
-      assignedTo: i === 5 ? "Maria Santos" : ""
+      assignedTo: ""
     });
   }
 
@@ -172,7 +172,7 @@ function generateHotelRooms() {
       subTier,
       description: `${subTier} — Separate living area and bedroom with panoramic city views.`,
       rate,
-      status: i === 1 ? "occupied" : "available",
+      status: "available",
       rush: false,
       assignedTo: ""
     });
@@ -193,22 +193,14 @@ const DEFAULT_DATA = {
     { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping" }
   ],
   settings: [
-    { id: "general", taxRate: 12, currency: "₱", hotelName: "HotelOS Grand" }
+    { id: "general", taxRate: 12, currency: "₱", hotelName: "Hotel Management System" }
   ]
 };
 
 function readLocal(col) {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + col);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (col === "rooms" && parsed.length < 120) {
-        const full = generateHotelRooms();
-        writeLocal(col, full, false);
-        return full;
-      }
-      return parsed;
-    }
+    if (raw) return JSON.parse(raw);
   } catch (e) {
     console.warn("Storage read error:", e);
   }
@@ -237,13 +229,39 @@ window.addEventListener("storage", (e) => {
 export async function ensureSeedData() {
   if (isFirebaseConfigured && db) {
     try {
-      const roomsSnap = await getDocs(collection(db, "rooms"));
-      // Auto-upgrade Firestore to full 120-room 7-tier inventory
+      const [roomsSnap, bookingsSnap] = await Promise.all([
+        getDocs(collection(db, "rooms")),
+        getDocs(collection(db, "bookings"))
+      ]);
+
+      const activeBookedRoomIds = new Set(
+        bookingsSnap.docs
+          .map((d) => d.data())
+          .filter((b) => b.status === "reserved" || b.status === "checked_in")
+          .map((b) => b.roomId)
+      );
+
+      // Reset any dummy occupied/dirty rooms without an active booking back to "available"
+      const batch = writeBatch(db);
+      let needsCommit = false;
+
       if (roomsSnap.size < 120) {
-        const batch = writeBatch(db);
         for (const r of DEFAULT_DATA.rooms) {
           batch.set(doc(db, "rooms", r.id), r, { merge: true });
         }
+        needsCommit = true;
+      } else if (!localStorage.getItem("hotel_rooms_reset_v1")) {
+        roomsSnap.docs.forEach((d) => {
+          const data = d.data();
+          if (data.status !== "available" && !activeBookedRoomIds.has(d.id)) {
+            batch.update(doc(db, "rooms", d.id), { status: "available", rush: false, assignedTo: "" });
+            needsCommit = true;
+          }
+        });
+        localStorage.setItem("hotel_rooms_reset_v1", "1");
+      }
+
+      if (needsCommit) {
         await batch.commit();
       }
 
