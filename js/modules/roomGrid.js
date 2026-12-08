@@ -12,8 +12,9 @@ export function renderRoomGrid(container, state, helpers) {
 
   const statusBadge = {
     available: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    reserved: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     occupied: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-    dirty: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    dirty: "bg-orange-500/15 text-orange-300 border-orange-500/30",
     maintenance: "bg-rose-500/15 text-rose-300 border-rose-500/30"
   };
 
@@ -27,23 +28,48 @@ export function renderRoomGrid(container, state, helpers) {
     "Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40"
   };
 
+  // Compute effective live status (syncs upcoming "reserved" and "checked_in" bookings)
+  const enrichedRooms = rooms.map((room) => {
+    const checkedInBooking = bookings.find(
+      (b) => b.roomId === room.id && b.status === "checked_in"
+    );
+    const reservedBooking = bookings.find(
+      (b) => b.roomId === room.id && b.status === "reserved"
+    );
+
+    let effectiveStatus = room.status || "available";
+    if (checkedInBooking) {
+      effectiveStatus = "occupied";
+    } else if (reservedBooking && effectiveStatus === "available") {
+      effectiveStatus = "reserved";
+    }
+
+    return {
+      ...room,
+      effectiveStatus,
+      activeBooking: checkedInBooking || reservedBooking || null
+    };
+  });
+
   const counts = {
-    total: rooms.length,
-    available: rooms.filter((r) => r.status === "available").length,
-    occupied: rooms.filter((r) => r.status === "occupied").length,
-    dirty: rooms.filter((r) => r.status === "dirty").length,
-    maintenance: rooms.filter((r) => r.status === "maintenance").length
+    total: enrichedRooms.length,
+    available: enrichedRooms.filter((r) => r.effectiveStatus === "available").length,
+    reserved: enrichedRooms.filter((r) => r.effectiveStatus === "reserved").length,
+    occupied: enrichedRooms.filter((r) => r.effectiveStatus === "occupied").length,
+    dirty: enrichedRooms.filter((r) => r.effectiveStatus === "dirty").length,
+    maintenance: enrichedRooms.filter((r) => r.effectiveStatus === "maintenance").length
   };
 
-  const filteredRooms = [...rooms]
+  const filteredRooms = [...enrichedRooms]
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
     .filter((r) => (activeTypeFilter === "ALL" ? true : r.type === activeTypeFilter))
-    .filter((r) => (activeStatusFilter === "ALL" ? true : r.status === activeStatusFilter))
+    .filter((r) => (activeStatusFilter === "ALL" ? true : r.effectiveStatus === activeStatusFilter))
     .filter((r) =>
       searchRoomQuery
         ? r.roomNumber.toLowerCase().includes(searchRoomQuery.toLowerCase()) ||
           r.type.toLowerCase().includes(searchRoomQuery.toLowerCase()) ||
-          (r.subTier || "").toLowerCase().includes(searchRoomQuery.toLowerCase())
+          (r.subTier || "").toLowerCase().includes(searchRoomQuery.toLowerCase()) ||
+          (r.activeBooking?.guestName || "").toLowerCase().includes(searchRoomQuery.toLowerCase())
         : true
     );
 
@@ -58,40 +84,44 @@ export function renderRoomGrid(container, state, helpers) {
   ];
 
   const types = [
-    { key: "ALL", label: `All (${rooms.length})` },
+    { key: "ALL", label: `All (${enrichedRooms.length})` },
     ...categoryKeys.map((k) => ({
       key: k,
-      label: `${k.replace(" Room", "")} (${rooms.filter((r) => r.type === k).length})`
+      label: `${k.replace(" Room", "")} (${enrichedRooms.filter((r) => r.type === k).length})`
     }))
   ];
 
   container.innerHTML = `
     <div class="h-full flex flex-col min-h-0">
       <!-- KPI Summary Row -->
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4 shrink-0">
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4 shrink-0">
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Total Inventory</p>
           <p class="text-xl font-bold text-white mt-0.5">${counts.total}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Available</p>
-          <p class="text-xl font-bold text-emerald-400 mt-0.5">${counts.available}</p>
+          <p class="text-xl font-bold text-emerald-500 mt-0.5">${counts.available}</p>
+        </div>
+        <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
+          <p class="text-xs text-slate-400">Reserved (Upcoming)</p>
+          <p class="text-xl font-bold text-amber-500 mt-0.5">${counts.reserved}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Occupied</p>
-          <p class="text-xl font-bold text-sky-400 mt-0.5">${counts.occupied}</p>
+          <p class="text-xl font-bold text-sky-500 mt-0.5">${counts.occupied}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Dirty / Turnover</p>
-          <p class="text-xl font-bold text-amber-400 mt-0.5">${counts.dirty}</p>
+          <p class="text-xl font-bold text-orange-500 mt-0.5">${counts.dirty}</p>
         </div>
-        <div class="bg-panel border border-slate-800 rounded-xl p-3.5 col-span-2 lg:col-span-1">
+        <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Maintenance</p>
-          <p class="text-xl font-bold text-rose-400 mt-0.5">${counts.maintenance}</p>
+          <p class="text-xl font-bold text-rose-500 mt-0.5">${counts.maintenance}</p>
         </div>
       </div>
 
-      <!-- Full-Height Container Box Stretching to Bottom of Screen -->
+      <!-- Full-Height Container Box -->
       <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col min-h-0">
         <!-- Category Tabs -->
         <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-800 shrink-0">
@@ -118,17 +148,18 @@ export function renderRoomGrid(container, state, helpers) {
             <select id="status-filter-select" class="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
               <option value="ALL" ${activeStatusFilter === "ALL" ? "selected" : ""}>All Statuses</option>
               <option value="available" ${activeStatusFilter === "available" ? "selected" : ""}>Available Only</option>
+              <option value="reserved" ${activeStatusFilter === "reserved" ? "selected" : ""}>Reserved Only</option>
               <option value="occupied" ${activeStatusFilter === "occupied" ? "selected" : ""}>Occupied Only</option>
               <option value="dirty" ${activeStatusFilter === "dirty" ? "selected" : ""}>Dirty Only</option>
               <option value="maintenance" ${activeStatusFilter === "maintenance" ? "selected" : ""}>Maintenance Only</option>
             </select>
 
-            <input id="room-search-input" type="text" value="${searchRoomQuery}" placeholder="Search room # or tier..."
-              class="w-44 px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            <input id="room-search-input" type="text" value="${searchRoomQuery}" placeholder="Search room # or guest..."
+              class="w-48 px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
           </div>
         </div>
 
-        <!-- Inner Scrollable Box Filling All Remaining Vertical Space -->
+        <!-- Inner Scrollable Box -->
         <div class="flex-1 min-h-0 overflow-y-auto pr-1.5 rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
             ${
@@ -136,10 +167,8 @@ export function renderRoomGrid(container, state, helpers) {
                 ? `<div class="col-span-full py-12 text-center text-xs text-slate-400">No rooms match your current filter.</div>`
                 : filteredRooms
                     .map((room) => {
-                      const activeBooking = bookings.find(
-                        (b) => b.roomId === room.id && b.status === "checked_in"
-                      );
                       const tierLabel = room.subTier || room.type;
+                      const b = room.activeBooking;
                       return `
                         <div class="bg-panel border ${room.rush ? "border-rose-500/60" : "border-slate-800"} rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition">
                           <div>
@@ -150,12 +179,12 @@ export function renderRoomGrid(container, state, helpers) {
                                   ${tierLabel}
                                 </span>
                               </div>
-                              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${statusBadge[room.status] || ""}">
-                                ${room.status}
+                              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${statusBadge[room.effectiveStatus] || ""}">
+                                ${room.effectiveStatus}
                               </span>
                             </div>
 
-                            <p class="text-xs font-semibold text-sky-400 mt-2">
+                            <p class="text-xs font-semibold text-sky-500 mt-2">
                               ${currency}${Number(room.rate).toLocaleString()} <span class="text-slate-400 font-normal">/ night • Flr ${room.floor || room.roomNumber[0]}</span>
                             </p>
 
@@ -165,32 +194,40 @@ export function renderRoomGrid(container, state, helpers) {
 
                             <div class="mt-2.5 pt-2 border-t border-slate-800/80 text-xs">
                               ${
-                                activeBooking
-                                  ? `<p class="text-slate-200 font-medium truncate">Guest: ${activeBooking.guestName}</p>
-                                     <p class="text-[11px] text-slate-400 mt-0.5">Out: ${activeBooking.checkOut}</p>`
-                                  : `<p class="text-[11px] text-slate-500">Ready for assignment</p>`
+                                b && b.status === "checked_in"
+                                  ? `<p class="text-slate-200 font-medium truncate">Guest: ${b.guestName}</p>
+                                     <p class="text-[11px] text-slate-400 mt-0.5">Checked In • Out: ${b.checkOut}</p>`
+                                  : b && b.status === "reserved"
+                                  ? `<p class="text-amber-300 font-medium truncate">Reserved: ${b.guestName}</p>
+                                     <p class="text-[11px] text-slate-400 mt-0.5">Arrival: ${b.checkIn} → ${b.checkOut}</p>`
+                                  : `<p class="text-[11px] text-slate-500">Available for booking</p>`
                               }
                             </div>
                           </div>
 
                           <div class="mt-3 pt-2.5 border-t border-slate-800 flex flex-wrap gap-1.5">
                             ${
-                              canCheckInOut && room.status === "available"
+                              canCheckInOut && room.effectiveStatus === "available"
                                 ? `<button data-checkin="${room.id}" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[11px] cursor-pointer">Walk-In</button>`
                                 : ""
                             }
                             ${
-                              canCheckInOut && room.status === "occupied" && activeBooking
-                                ? `<button data-folio="${activeBooking.id}" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 font-medium text-[11px] cursor-pointer">Folio / Out</button>`
+                              canCheckInOut && room.effectiveStatus === "reserved"
+                                ? `<button data-goto-res="1" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-medium text-[11px] cursor-pointer">View Booking</button>`
                                 : ""
                             }
                             ${
-                              canClean && (room.status === "dirty" || room.status === "maintenance")
+                              canCheckInOut && room.effectiveStatus === "occupied" && b
+                                ? `<button data-folio="${b.id}" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 font-medium text-[11px] cursor-pointer">Folio / Out</button>`
+                                : ""
+                            }
+                            ${
+                              canClean && (room.effectiveStatus === "dirty" || room.effectiveStatus === "maintenance")
                                 ? `<button data-clean="${room.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-medium text-[11px] cursor-pointer">Mark Clean</button>`
                                 : ""
                             }
                             ${
-                              canCheckInOut && room.status === "dirty" && !room.rush
+                              canCheckInOut && room.effectiveStatus === "dirty" && !room.rush
                                 ? `<button data-rush="${room.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] cursor-pointer">Rush</button>`
                                 : ""
                             }
@@ -233,6 +270,10 @@ export function renderRoomGrid(container, state, helpers) {
       }
     };
   }
+
+  container.querySelectorAll("[data-goto-res]").forEach((btn) => {
+    btn.onclick = () => helpers.navigateTo("reservations");
+  });
 
   container.querySelectorAll("[data-checkin]").forEach((btn) => {
     btn.onclick = () => {
