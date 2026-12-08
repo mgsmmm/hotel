@@ -5,7 +5,10 @@ export function renderGuestPortal(container, state) {
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
-  const availableRooms = rooms.filter((r) => r.status === "available");
+  const availableRooms = [...rooms]
+    .filter((r) => r.status === "available")
+    .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
+
   const myBookings = bookings.filter(
     (b) =>
       b.status !== "checked_out" &&
@@ -24,11 +27,11 @@ export function renderGuestPortal(container, state) {
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
             Online Reservation
           </span>
-          <span class="text-xs text-slate-400">${availableRooms.length} rooms open</span>
+          <span class="text-xs text-slate-400">${availableRooms.length} rooms available</span>
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Complete your guest details and select your stay dates.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and enter your contact details.</p>
 
         <form id="guest-book-form" class="space-y-4">
           <div>
@@ -51,7 +54,7 @@ export function renderGuestPortal(container, state) {
           </div>
 
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Select Room</label>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Select Room & Tier</label>
             <select id="gb-room" required
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
               ${
@@ -60,11 +63,14 @@ export function renderGuestPortal(container, state) {
                   : availableRooms
                       .map(
                         (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
                       )
                       .join("")
               }
             </select>
+            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2">
+              ${availableRooms[0]?.description || ""}
+            </p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -93,7 +99,7 @@ export function renderGuestPortal(container, state) {
         </form>
       </div>
 
-      <!-- Guest Active Bookings & Running Folio -->
+      <!-- Guest Active Bookings & Room Tiers Guide -->
       <div class="lg:col-span-7 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
           <h3 class="text-lg font-bold text-white">My Reservations & Billing</h3>
@@ -101,7 +107,7 @@ export function renderGuestPortal(container, state) {
 
           ${
             myBookings.length === 0
-              ? `<div class="py-12 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
+              ? `<div class="py-10 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
                   <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
                   <p class="text-xs text-slate-500 mt-1">Fill out the reservation form on the left to book your room.</p>
                 </div>`
@@ -155,6 +161,16 @@ export function renderGuestPortal(container, state) {
     </div>
   `;
 
+  // Update description preview whenever the guest selects a different room
+  const roomSelect = document.getElementById("gb-room");
+  const descPreview = document.getElementById("selected-room-desc");
+  if (roomSelect && descPreview) {
+    roomSelect.onchange = () => {
+      const selected = availableRooms.find((r) => r.id === roomSelect.value);
+      descPreview.textContent = selected?.description || "";
+    };
+  }
+
   document.getElementById("guest-book-form").onsubmit = async (e) => {
     e.preventDefault();
     const roomId = document.getElementById("gb-room").value;
@@ -179,6 +195,6 @@ export function renderGuestPortal(container, state) {
       status: "reserved"
     });
 
-    alert(`Reservation confirmed for Room ${room.roomNumber}! Front Desk will process your check-in.`);
+    alert(`Reservation confirmed for Room ${room.roomNumber} (${room.subTier || room.type})! Front Desk will process your check-in.`);
   };
 }
