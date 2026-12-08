@@ -17,6 +17,7 @@ import { renderRoomGrid } from "./modules/roomGrid.js";
 import { renderReservations } from "./modules/reservations.js";
 import { renderBillingPos } from "./modules/billingPos.js";
 import { renderHousekeeping } from "./modules/housekeeping.js";
+import { renderGuestPortal } from "./modules/guestPortal.js";
 import { renderReports } from "./modules/reports.js";
 import { renderAdminSettings } from "./modules/adminSettings.js";
 
@@ -25,6 +26,7 @@ const MODULE_RENDERERS = {
   reservations: renderReservations,
   billingPos: renderBillingPos,
   housekeeping: renderHousekeeping,
+  guestPortal: renderGuestPortal,
   reports: renderReports,
   adminSettings: renderAdminSettings
 };
@@ -47,12 +49,23 @@ const loginView = document.getElementById("login-view");
 const appShell = document.getElementById("app-shell");
 const loginForm = document.getElementById("login-form");
 const loginError = document.getElementById("login-error");
+const passwordInput = document.getElementById("login-password");
+const togglePasswordBtn = document.getElementById("toggle-password-btn");
 const sidebarNav = document.getElementById("sidebar-nav");
 const moduleTitle = document.getElementById("module-title");
 const moduleSubtitle = document.getElementById("module-subtitle");
 const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
+
+// Show / Hide Password Toggle
+if (togglePasswordBtn && passwordInput) {
+  togglePasswordBtn.addEventListener("click", () => {
+    const isHidden = passwordInput.type === "password";
+    passwordInput.type = isHidden ? "text" : "password";
+    togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
+  });
+}
 
 const helpers = {
   navigateTo(moduleKey, params = {}) {
@@ -190,11 +203,11 @@ function enterApp(user) {
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   loginError.classList.add("hidden");
-  const email = document.getElementById("login-email").value;
+  const username = document.getElementById("login-username").value;
   const password = document.getElementById("login-password").value;
 
   try {
-    const user = loginWithCredentials(email, password, appState.staffUsers);
+    const user = loginWithCredentials(username, password, appState.staffUsers);
     enterApp(user);
   } catch (err) {
     loginError.textContent = err.message;
