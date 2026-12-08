@@ -13,6 +13,16 @@ export const ROLE_LABELS = {
 };
 
 export const PERMISSION_MATRIX = {
+  // GUEST ONLY (+ Admin oversight)
+  guestPortal: {
+    label: "Book a Room & My Stay",
+    subtitle: "Reserve an available room with your contact details and track your stay",
+    allowedRoles: [ROLES.GUEST, ROLES.ADMIN],
+    actions: {
+      bookRoom: [ROLES.GUEST, ROLES.ADMIN]
+    }
+  },
+  // STAFF + ADMIN (Hidden from Guests)
   roomGrid: {
     label: "Room Grid (Live Status)",
     subtitle: "Live occupancy, room status & quick actions",
@@ -51,14 +61,6 @@ export const PERMISSION_MATRIX = {
       markRoomState: [ROLES.ADMIN, ROLES.HOUSEKEEPING]
     }
   },
-  guestPortal: {
-    label: "Guest Booking & Folio",
-    subtitle: "Browse available rooms, book a stay & view your bill",
-    allowedRoles: [ROLES.GUEST, ROLES.ADMIN],
-    actions: {
-      bookRoom: [ROLES.GUEST, ROLES.ADMIN]
-    }
-  },
   reports: {
     label: "Reports & Revenue Logs",
     subtitle: "Financial audit & shift collections",
@@ -68,9 +70,10 @@ export const PERMISSION_MATRIX = {
       shiftSummaryOnly: [ROLES.ADMIN, ROLES.FRONT_DESK]
     }
   },
+  // ADMIN ONLY (Hidden from Staff & Guests)
   adminSettings: {
-    label: "User & Rate Management",
-    subtitle: "Manage staff RBAC accounts, room types & tax rates",
+    label: "Admin Panel (Users & Rates)",
+    subtitle: "Manage staff & guest accounts, room types & tax rates",
     allowedRoles: [ROLES.ADMIN],
     actions: {
       manageUsersAndRates: [ROLES.ADMIN]
@@ -90,7 +93,7 @@ export function canPerformAction(role, moduleKey, actionKey) {
 }
 
 export function getDefaultModuleForRole(role) {
-  if (role === ROLES.HOUSEKEEPING) return "housekeeping";
   if (role === ROLES.GUEST) return "guestPortal";
+  if (role === ROLES.HOUSEKEEPING) return "housekeeping";
   return "roomGrid";
 }
