@@ -2,10 +2,35 @@ import { ROLES, ROLE_LABELS } from "../config/permissions.js";
 
 const SESSION_KEY = "hotelos_current_user";
 
-const DEMO_ACCOUNTS = {
-  [ROLES.ADMIN]: { id: "u1", name: "Admin Manager", email: "admin@hotel.com", role: ROLES.ADMIN },
-  [ROLES.FRONT_DESK]: { id: "u2", name: "Alex Rivera", email: "frontdesk@hotel.com", role: ROLES.FRONT_DESK },
-  [ROLES.HOUSEKEEPING]: { id: "u3", name: "Maria Santos", email: "housekeeping@hotel.com", role: ROLES.HOUSEKEEPING }
+export const DEFAULT_ACCOUNTS = {
+  [ROLES.ADMIN]: {
+    id: "u1",
+    name: "Mark Admin",
+    username: "mark123admin",
+    password: "mercado0919",
+    role: ROLES.ADMIN
+  },
+  [ROLES.FRONT_DESK]: {
+    id: "u2",
+    name: "Mark Staff",
+    username: "mark123staff",
+    password: "mercado0919",
+    role: ROLES.FRONT_DESK
+  },
+  [ROLES.GUEST]: {
+    id: "u3",
+    name: "Mark Guest",
+    username: "mark123guest",
+    password: "mercado0919",
+    role: ROLES.GUEST
+  },
+  [ROLES.HOUSEKEEPING]: {
+    id: "u4",
+    name: "Maria Santos",
+    username: "mark123housekeeping",
+    password: "mercado0919",
+    role: ROLES.HOUSEKEEPING
+  }
 };
 
 export function getCurrentUser() {
@@ -14,28 +39,44 @@ export function getCurrentUser() {
 }
 
 export function loginWithDemoRole(role) {
-  const user = DEMO_ACCOUNTS[role];
+  const user = DEFAULT_ACCOUNTS[role];
   if (!user) throw new Error("Invalid role selected.");
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  return user;
+  const safeUser = { id: user.id, name: user.name, username: user.username, role: user.role };
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+  return safeUser;
 }
 
-export function loginWithCredentials(email, password, staffUsers = []) {
-  const normalized = email.trim().toLowerCase();
-  if (!password || password.length < 4) {
-    throw new Error("Password must be at least 4 characters.");
-  }
+export function loginWithCredentials(usernameInput, passwordInput, staffUsers = []) {
+  const normalized = usernameInput.trim().toLowerCase();
+  const password = passwordInput.trim();
 
-  const matched =
-    staffUsers.find((u) => u.email.toLowerCase() === normalized) ||
-    Object.values(DEMO_ACCOUNTS).find((u) => u.email === normalized);
+  const allAccounts = [
+    ...staffUsers,
+    ...Object.values(DEFAULT_ACCOUNTS)
+  ];
+
+  const matched = allAccounts.find(
+    (u) => (u.username || u.email || "").toLowerCase() === normalized
+  );
 
   if (!matched) {
-    throw new Error("Account not found. Try admin@hotel.com, frontdesk@hotel.com, or housekeeping@hotel.com.");
+    throw new Error("Invalid username. Try mark123admin, mark123staff, or mark123guest.");
   }
 
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(matched));
-  return matched;
+  const expectedPassword = matched.password || "mercado0919";
+  if (password !== expectedPassword) {
+    throw new Error("Incorrect password.");
+  }
+
+  const safeUser = {
+    id: matched.id,
+    name: matched.name,
+    username: matched.username || matched.email,
+    role: matched.role
+  };
+
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+  return safeUser;
 }
 
 export function logoutUser() {
