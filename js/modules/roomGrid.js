@@ -1,27 +1,77 @@
 import { createRecord, updateRecord } from "../services/db.js";
 
+let activeTypeFilter = "ALL";
+let activeStatusFilter = "ALL";
+let searchRoomQuery = "";
+
 export function renderRoomGrid(container, state, helpers) {
   const { user, rooms, bookings, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const canCheckInOut = ["admin", "front_desk"].includes(user.role);
   const canClean = ["admin", "housekeeping"].includes(user.role);
 
-  const badge = {
+  const statusBadge = {
     available: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
     occupied: "bg-sky-500/15 text-sky-300 border-sky-500/30",
     dirty: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     maintenance: "bg-rose-500/15 text-rose-300 border-rose-500/30"
   };
 
+  const typeBadge = {
+    "Standard Room": "bg-slate-800 text-slate-300 border-slate-700",
+    "Superior Room": "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
+    "Deluxe Room": "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    "Executive / Club Room": "bg-blue-500/15 text-blue-300 border-blue-500/30",
+    "Family Room": "bg-teal-500/15 text-teal-300 border-teal-500/30",
+    "Junior Suite / Studio": "bg-purple-500/15 text-purple-300 border-purple-500/30",
+    "Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40"
+  };
+
   const counts = {
+    total: rooms.length,
     available: rooms.filter((r) => r.status === "available").length,
     occupied: rooms.filter((r) => r.status === "occupied").length,
     dirty: rooms.filter((r) => r.status === "dirty").length,
     maintenance: rooms.filter((r) => r.status === "maintenance").length
   };
 
+  const filteredRooms = [...rooms]
+    .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
+    .filter((r) => (activeTypeFilter === "ALL" ? true : r.type === activeTypeFilter))
+    .filter((r) => (activeStatusFilter === "ALL" ? true : r.status === activeStatusFilter))
+    .filter((r) =>
+      searchRoomQuery
+        ? r.roomNumber.toLowerCase().includes(searchRoomQuery.toLowerCase()) ||
+          r.type.toLowerCase().includes(searchRoomQuery.toLowerCase()) ||
+          (r.subTier || "").toLowerCase().includes(searchRoomQuery.toLowerCase())
+        : true
+    );
+
+  const categoryKeys = [
+    "Standard Room",
+    "Superior Room",
+    "Deluxe Room",
+    "Executive / Club Room",
+    "Family Room",
+    "Junior Suite / Studio",
+    "Suite"
+  ];
+
+  const types = [
+    { key: "ALL", label: `All (${rooms.length})` },
+    ...categoryKeys.map((k) => ({
+      key: k,
+      label: `${k.replace(" Room", "")} (${rooms.filter((r) => r.type === k).length})`
+    }))
+  ];
+
   container.innerHTML = `
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <!-- KPI Summary Row -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
+      <div class="bg-panel border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Total Inventory</p>
+        <p class="text-2xl font-bold text-white mt-1">${counts.total}</p>
+      </div>
       <div class="bg-panel border border-slate-800 rounded-xl p-4">
         <p class="text-xs text-slate-400">Available</p>
         <p class="text-2xl font-bold text-emerald-400 mt-1">${counts.available}</p>
@@ -31,74 +81,152 @@ export function renderRoomGrid(container, state, helpers) {
         <p class="text-2xl font-bold text-sky-400 mt-1">${counts.occupied}</p>
       </div>
       <div class="bg-panel border border-slate-800 rounded-xl p-4">
-        <p class="text-xs text-slate-400">Dirty / Needs Clean</p>
+        <p class="text-xs text-slate-400">Dirty / Turnover</p>
         <p class="text-2xl font-bold text-amber-400 mt-1">${counts.dirty}</p>
       </div>
-      <div class="bg-panel border border-slate-800 rounded-xl p-4">
+      <div class="bg-panel border border-slate-800 rounded-xl p-4 col-span-2 lg:col-span-1">
         <p class="text-xs text-slate-400">Maintenance</p>
         <p class="text-2xl font-bold text-rose-400 mt-1">${counts.maintenance}</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-      ${[...rooms]
-        .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
-        .map((room) => {
-          const activeBooking = bookings.find(
-            (b) => b.roomId === room.id && b.status === "checked_in"
-          );
-          return `
-            <div class="bg-panel border ${room.rush ? "border-rose-500/60" : "border-slate-800"} rounded-2xl p-5 flex flex-col justify-between">
-              <div>
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <span class="text-xl font-bold text-white">Room ${room.roomNumber}</span>
-                    <span class="ml-2 text-xs text-slate-400">${room.type}</span>
-                  </div>
-                  <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full border capitalize ${badge[room.status] || ""}">
-                    ${room.status}
-                  </span>
-                </div>
-                <p class="text-xs text-slate-400 mt-1">${currency}${Number(room.rate).toLocaleString()} / night</p>
-                ${room.rush ? `<span class="inline-block mt-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">RUSH PRIORITY</span>` : ""}
-                <div class="mt-4 pt-3 border-t border-slate-800/80 text-xs">
-                  ${
-                    activeBooking
-                      ? `<p class="text-slate-200 font-medium">Guest: ${activeBooking.guestName}</p>
-                         <p class="text-slate-400 mt-0.5">Check-out: ${activeBooking.checkOut}</p>`
-                      : `<p class="text-slate-500">No active guest checked in</p>`
-                  }
-                </div>
-              </div>
+    <!-- Category Tabs & Status Filter -->
+    <div class="bg-panel border border-slate-800 rounded-2xl p-4 mb-5 space-y-3">
+      <div class="flex flex-wrap gap-1.5">
+        ${types
+          .map(
+            (t) => `
+            <button type="button" data-filter-type="${t.key}"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                activeTypeFilter === t.key
+                  ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                  : "bg-obsidian text-slate-400 border-slate-800 hover:text-slate-200"
+              }">
+              ${t.label}
+            </button>
+          `
+          )
+          .join("")}
+      </div>
 
-              <div class="mt-5 pt-3 border-t border-slate-800 flex flex-wrap gap-2">
-                ${
-                  canCheckInOut && room.status === "available"
-                    ? `<button data-checkin="${room.id}" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Walk-In Check-In</button>`
-                    : ""
-                }
-                ${
-                  canCheckInOut && room.status === "occupied" && activeBooking
-                    ? `<button data-folio="${activeBooking.id}" class="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 font-medium text-xs cursor-pointer">Open Folio / Check-Out</button>`
-                    : ""
-                }
-                ${
-                  canClean && (room.status === "dirty" || room.status === "maintenance")
-                    ? `<button data-clean="${room.id}" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-medium text-xs cursor-pointer">Mark Clean & Available</button>`
-                    : ""
-                }
-                ${
-                  canCheckInOut && room.status === "dirty" && !room.rush
-                    ? `<button data-rush="${room.id}" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs cursor-pointer">Request Rush</button>`
-                    : ""
-                }
-              </div>
-            </div>
-          `;
-        })
-        .join("")}
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+        <span class="text-xs text-slate-400">Showing <strong class="text-white">${filteredRooms.length}</strong> rooms</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="status-filter-select" class="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
+            <option value="ALL" ${activeStatusFilter === "ALL" ? "selected" : ""}>All Statuses</option>
+            <option value="available" ${activeStatusFilter === "available" ? "selected" : ""}>Available Only</option>
+            <option value="occupied" ${activeStatusFilter === "occupied" ? "selected" : ""}>Occupied Only</option>
+            <option value="dirty" ${activeStatusFilter === "dirty" ? "selected" : ""}>Dirty Only</option>
+            <option value="maintenance" ${activeStatusFilter === "maintenance" ? "selected" : ""}>Maintenance Only</option>
+          </select>
+
+          <input id="room-search-input" type="text" value="${searchRoomQuery}" placeholder="Search room # or tier..."
+            class="w-44 px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Room Cards Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      ${
+        filteredRooms.length === 0
+          ? `<div class="col-span-full bg-panel border border-slate-800 rounded-2xl p-10 text-center text-xs text-slate-400">No rooms match your current filter.</div>`
+          : filteredRooms
+              .map((room) => {
+                const activeBooking = bookings.find(
+                  (b) => b.roomId === room.id && b.status === "checked_in"
+                );
+                const tierLabel = room.subTier || room.type;
+                return `
+                  <div class="bg-panel border ${room.rush ? "border-rose-500/60" : "border-slate-800"} rounded-2xl p-4 flex flex-col justify-between hover:border-slate-700 transition">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <div>
+                          <span class="text-lg font-bold text-white">Room ${room.roomNumber}</span>
+                          <span class="block mt-1 w-fit text-[10px] font-semibold px-2 py-0.5 rounded border ${typeBadge[room.type] || typeBadge["Standard Room"]}">
+                            ${tierLabel}
+                          </span>
+                        </div>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${statusBadge[room.status] || ""}">
+                          ${room.status}
+                        </span>
+                      </div>
+
+                      <p class="text-xs font-semibold text-sky-400 mt-2">
+                        ${currency}${Number(room.rate).toLocaleString()} <span class="text-slate-400 font-normal">/ night • Floor ${room.floor || room.roomNumber[0]}</span>
+                      </p>
+
+                      ${room.description ? `<p class="text-[11px] text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">${room.description}</p>` : ""}
+
+                      ${room.rush ? `<span class="inline-block mt-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">RUSH PRIORITY</span>` : ""}
+
+                      <div class="mt-3 pt-2.5 border-t border-slate-800/80 text-xs">
+                        ${
+                          activeBooking
+                            ? `<p class="text-slate-200 font-medium truncate">Guest: ${activeBooking.guestName}</p>
+                               <p class="text-[11px] text-slate-400 mt-0.5">Out: ${activeBooking.checkOut}</p>`
+                            : `<p class="text-[11px] text-slate-500">Ready for assignment</p>`
+                        }
+                      </div>
+                    </div>
+
+                    <div class="mt-4 pt-2.5 border-t border-slate-800 flex flex-wrap gap-1.5">
+                      ${
+                        canCheckInOut && room.status === "available"
+                          ? `<button data-checkin="${room.id}" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[11px] cursor-pointer">Walk-In</button>`
+                          : ""
+                      }
+                      ${
+                        canCheckInOut && room.status === "occupied" && activeBooking
+                          ? `<button data-folio="${activeBooking.id}" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 font-medium text-[11px] cursor-pointer">Folio / Out</button>`
+                          : ""
+                      }
+                      ${
+                        canClean && (room.status === "dirty" || room.status === "maintenance")
+                          ? `<button data-clean="${room.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-medium text-[11px] cursor-pointer">Mark Clean</button>`
+                          : ""
+                      }
+                      ${
+                        canCheckInOut && room.status === "dirty" && !room.rush
+                          ? `<button data-rush="${room.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] cursor-pointer">Rush</button>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")
+      }
     </div>
   `;
+
+  container.querySelectorAll("[data-filter-type]").forEach((btn) => {
+    btn.onclick = () => {
+      activeTypeFilter = btn.dataset.filterType;
+      renderRoomGrid(container, state, helpers);
+    };
+  });
+
+  const statusSelect = document.getElementById("status-filter-select");
+  if (statusSelect) {
+    statusSelect.onchange = (e) => {
+      activeStatusFilter = e.target.value;
+      renderRoomGrid(container, state, helpers);
+    };
+  }
+
+  const searchInput = document.getElementById("room-search-input");
+  if (searchInput) {
+    searchInput.oninput = (e) => {
+      searchRoomQuery = e.target.value;
+      renderRoomGrid(container, state, helpers);
+      const refocused = document.getElementById("room-search-input");
+      if (refocused) {
+        refocused.focus();
+        refocused.setSelectionRange(refocused.value.length, refocused.value.length);
+      }
+    };
+  }
 
   container.querySelectorAll("[data-checkin]").forEach((btn) => {
     btn.onclick = () => {
@@ -108,7 +236,7 @@ export function renderRoomGrid(container, state, helpers) {
 
       helpers.openModal(`
         <h3 class="text-lg font-bold text-white mb-1">Walk-In Check-In — Room ${room.roomNumber}</h3>
-        <p class="text-xs text-slate-400 mb-4">${room.type} • ${currency}${Number(room.rate).toLocaleString()}/night</p>
+        <p class="text-xs text-slate-400 mb-4">${room.subTier || room.type} • ${currency}${Number(room.rate).toLocaleString()}/night</p>
         <form id="walkin-form" class="space-y-4">
           <div>
             <label class="block text-xs text-slate-400 mb-1">Guest Full Name</label>
