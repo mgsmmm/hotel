@@ -26,12 +26,19 @@ const appState = {
   user: null,
   activeModule: "roomGrid",
   activeParams: {},
-  rooms: [],
+  rooms: [
+    { id: "r101", roomNumber: "101", type: "Standard", rate: 2500, status: "available", rush: false, assignedTo: "" },
+    { id: "r102", roomNumber: "102", type: "Standard", rate: 2500, status: "occupied", rush: false, assignedTo: "" },
+    { id: "r103", roomNumber: "103", type: "Deluxe", rate: 3800, status: "dirty", rush: true, assignedTo: "Maria Santos" },
+    { id: "r201", roomNumber: "201", type: "Deluxe", rate: 3800, status: "available", rush: false, assignedTo: "" },
+    { id: "r202", roomNumber: "202", type: "Suite", rate: 6200, status: "occupied", rush: false, assignedTo: "" },
+    { id: "r203", roomNumber: "203", type: "Suite", rate: 6200, status: "maintenance", rush: false, assignedTo: "Maria Santos" }
+  ],
   bookings: [],
   folioItems: [],
   payments: [],
   staffUsers: [],
-  settings: []
+  settings: [{ id: "general", taxRate: 12, currency: "₱", hotelName: "HotelOS Grand" }]
 };
 
 const unsubscribers = [];
@@ -49,6 +56,17 @@ const moduleContainer = document.getElementById("module-container");
 const modalBackdrop = document.getElementById("modal-backdrop");
 const modalContent = document.getElementById("modal-content");
 
+// Live Header Clock
+function updateClock() {
+  const el = document.getElementById("live-clock");
+  if (!el) return;
+  const now = new Date();
+  el.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Show / Hide Password Toggle
 if (togglePasswordBtn && passwordInput) {
   togglePasswordBtn.addEventListener("click", () => {
     const isHidden = passwordInput.type === "password";
@@ -126,9 +144,9 @@ function renderSidebar() {
       const isActive = appState.activeModule === key;
       return `
         <button data-nav-module="${key}"
-          class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium transition flex items-center justify-between ${
+          class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${
             isActive
-              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30 shadow-xs"
               : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent"
           }">
           <span>${config.label}</span>
@@ -173,9 +191,9 @@ async function renderActiveModule() {
   } catch (err) {
     console.error("Module load error:", err);
     moduleContainer.innerHTML = `
-      <div class="p-5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs">
-        <p class="font-semibold mb-1">Could not load module: ${config.label}</p>
-        <p class="text-rose-300/80">${err.message}</p>
+      <div class="p-6 rounded-2xl bg-panel border border-rose-500/30 text-xs space-y-2">
+        <p class="text-sm font-bold text-rose-300">Module File Missing: ${modSpec[0].replace("./", "js/")}</p>
+        <p class="text-slate-400">Make sure <code class="text-sky-300">${modSpec[0].replace("./", "js/")}</code> exists in your GitHub repository.</p>
       </div>
     `;
   }
@@ -189,15 +207,24 @@ function enterApp(user) {
   document.getElementById("current-user-name").textContent = user.name;
   document.getElementById("current-user-role-badge").textContent = getRoleDisplayName(user.role);
 
+  const initials = user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const avatarEl = document.getElementById("user-avatar");
+  if (avatarEl) avatarEl.textContent = initials || "U";
+
   const dbBadge = document.getElementById("db-mode-badge");
   if (isFirebaseConfigured) {
-    dbBadge.textContent = "Firebase Live";
+    dbBadge.textContent = "Live DB";
     dbBadge.className =
-      "ml-2 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+      "text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
   } else {
-    dbBadge.textContent = "Local Demo Mode";
+    dbBadge.textContent = "Local Mode";
     dbBadge.className =
-      "ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+      "text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
   }
 
   loginView.classList.add("hidden");
@@ -207,9 +234,11 @@ function enterApp(user) {
   renderActiveModule();
 }
 
+// Form Submit Handler
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   loginError.classList.add("hidden");
+
   const username = document.getElementById("login-username").value;
   const password = document.getElementById("login-password").value;
 
@@ -240,12 +269,6 @@ async function initDatabase() {
     startRealtimeSubscriptions();
   } catch (err) {
     console.error("Firestore init error:", err);
-    const dbBadge = document.getElementById("db-mode-badge");
-    if (dbBadge) {
-      dbBadge.textContent = "Check Firestore Rules";
-      dbBadge.className =
-        "ml-2 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
-    }
   }
 }
 
