@@ -35,7 +35,7 @@
         <p class="text-sm text-slate-400 mt-1">Unified Front Desk, Billing & Housekeeping System</p>
       </div>
 
-      <form id="login-form" action="javascript:void(0);" class="space-y-4">
+      <form id="login-form" onsubmit="window.handleLoginSubmit(event)" class="space-y-4">
         <div>
           <label class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1">Username</label>
           <input id="login-username" type="text" required autocomplete="username" placeholder="Enter username"
@@ -122,6 +122,19 @@
     <div id="modal-content" class="bg-panel border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
   </div>
 
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // Fallback handler in case js/app.js fails to load due to a missing/outdated file
+    window.handleLoginSubmit = function (e) {
+      e.preventDefault();
+      if (typeof window.__appLogin === "function") {
+        window.__appLogin();
+        return;
+      }
+      const errEl = document.getElementById("login-error");
+      errEl.textContent = "App script did not finish loading. Make sure js/config/permissions.js, js/services/auth.js, and js/app.js are all updated on GitHub, then hard-refresh (Cmd+Shift+R).";
+      errEl.classList.remove("hidden");
+    };
+  </script>
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>
