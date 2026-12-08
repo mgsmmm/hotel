@@ -7,21 +7,182 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  onSnapshot
+  onSnapshot,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const STORAGE_PREFIX = "hotelos_col_";
 const listeners = {};
 
+export const ROOM_CATEGORY_INFO = {
+  "Standard Room": {
+    rate: 2500,
+    description: "Budget-friendly option with essential amenities and standard views."
+  },
+  "Superior Room": {
+    rate: 3200,
+    description: "Positioned between Standard and Deluxe in size, comfort, and view."
+  },
+  "Deluxe Room": {
+    rate: 3800,
+    description: "Larger layout on a higher floor offering city or garden views."
+  },
+  "Executive / Club Room": {
+    rate: 4800,
+    description: "Business-ready room with dedicated workspace and executive lounge access (free breakfast & evening snacks)."
+  },
+  "Family Room": {
+    rate: 5500,
+    description: "Spacious multi-bed setup designed to comfortably sleep parents and kids together."
+  },
+  "Junior Suite / Studio": {
+    rate: 6800,
+    description: "Oversized single room with a distinct sitting/lounge area and compact kitchenette."
+  },
+  "Suite": {
+    rate: 9500,
+    description: "Separate living room and bedroom area (One-Bedroom, Executive, and Presidential tiers)."
+  }
+};
+
+function generateHotelRooms() {
+  const list = [];
+
+  // 1. 50 Standard Rooms: Floor 1 (101-125) & Floor 2 (201-225)
+  for (let i = 1; i <= 25; i++) {
+    const num = String(100 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 1,
+      type: "Standard Room",
+      description: ROOM_CATEGORY_INFO["Standard Room"].description,
+      rate: 2500,
+      status: i === 2 ? "occupied" : i === 7 ? "dirty" : "available",
+      rush: i === 7,
+      assignedTo: i === 7 ? "Maria Santos" : ""
+    });
+  }
+  for (let i = 1; i <= 25; i++) {
+    const num = String(200 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 2,
+      type: "Standard Room",
+      description: ROOM_CATEGORY_INFO["Standard Room"].description,
+      rate: 2500,
+      status: i === 5 ? "occupied" : i === 12 ? "dirty" : "available",
+      rush: false,
+      assignedTo: ""
+    });
+  }
+
+  // 2. 15 Superior Rooms: Floor 3 (301-315)
+  for (let i = 1; i <= 15; i++) {
+    const num = String(300 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 3,
+      type: "Superior Room",
+      description: ROOM_CATEGORY_INFO["Superior Room"].description,
+      rate: 3200,
+      status: i === 4 ? "occupied" : "available",
+      rush: false,
+      assignedTo: ""
+    });
+  }
+
+  // 3. 15 Deluxe Rooms: Floor 4 (401-415)
+  for (let i = 1; i <= 15; i++) {
+    const num = String(400 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 4,
+      type: "Deluxe Room",
+      description: ROOM_CATEGORY_INFO["Deluxe Room"].description,
+      rate: 3800,
+      status: i === 3 ? "dirty" : i === 6 ? "occupied" : "available",
+      rush: i === 3,
+      assignedTo: i === 3 ? "Maria Santos" : ""
+    });
+  }
+
+  // 4. 10 Executive / Club Rooms: Floor 5 (501-510)
+  for (let i = 1; i <= 10; i++) {
+    const num = String(500 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 5,
+      type: "Executive / Club Room",
+      description: ROOM_CATEGORY_INFO["Executive / Club Room"].description,
+      rate: 4800,
+      status: i === 2 ? "occupied" : "available",
+      rush: false,
+      assignedTo: ""
+    });
+  }
+
+  // 5. 10 Family Rooms: Floor 6 (601-610)
+  for (let i = 1; i <= 10; i++) {
+    const num = String(600 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 6,
+      type: "Family Room",
+      description: ROOM_CATEGORY_INFO["Family Room"].description,
+      rate: 5500,
+      status: i === 5 ? "maintenance" : "available",
+      rush: false,
+      assignedTo: i === 5 ? "Maria Santos" : ""
+    });
+  }
+
+  // 6. 10 Junior Suite / Studio Rooms: Floor 7 (701-710)
+  for (let i = 1; i <= 10; i++) {
+    const num = String(700 + i);
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 7,
+      type: "Junior Suite / Studio",
+      description: ROOM_CATEGORY_INFO["Junior Suite / Studio"].description,
+      rate: 6800,
+      status: "available",
+      rush: false,
+      assignedTo: ""
+    });
+  }
+
+  // 7. 10 Suites (One-Bedroom, Executive, Presidential): Floor 8 (801-810)
+  for (let i = 1; i <= 10; i++) {
+    const num = String(800 + i);
+    const subTier =
+      i <= 5 ? "One-Bedroom Suite" : i <= 8 ? "Executive Suite" : "Presidential Suite";
+    const rate = i <= 5 ? 9500 : i <= 8 ? 13000 : 18000;
+    list.push({
+      id: `r${num}`,
+      roomNumber: num,
+      floor: 8,
+      type: "Suite",
+      subTier,
+      description: `${subTier} — Separate living area and bedroom with panoramic city views.`,
+      rate,
+      status: i === 1 ? "occupied" : "available",
+      rush: false,
+      assignedTo: ""
+    });
+  }
+
+  return list;
+}
+
 const DEFAULT_DATA = {
-  rooms: [
-    { id: "r101", roomNumber: "101", type: "Standard", rate: 2500, status: "available", rush: false, assignedTo: "" },
-    { id: "r102", roomNumber: "102", type: "Standard", rate: 2500, status: "occupied", rush: false, assignedTo: "" },
-    { id: "r103", roomNumber: "103", type: "Deluxe", rate: 3800, status: "dirty", rush: true, assignedTo: "Maria Santos" },
-    { id: "r201", roomNumber: "201", type: "Deluxe", rate: 3800, status: "available", rush: false, assignedTo: "" },
-    { id: "r202", roomNumber: "202", type: "Suite", rate: 6200, status: "occupied", rush: false, assignedTo: "" },
-    { id: "r203", roomNumber: "203", type: "Suite", rate: 6200, status: "maintenance", rush: false, assignedTo: "Maria Santos" }
-  ],
+  rooms: generateHotelRooms(),
   bookings: [],
   folio_items: [],
   payments: [],
@@ -39,7 +200,15 @@ const DEFAULT_DATA = {
 function readLocal(col) {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + col);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (col === "rooms" && parsed.length < 120) {
+        const full = generateHotelRooms();
+        writeLocal(col, full, false);
+        return full;
+      }
+      return parsed;
+    }
   } catch (e) {
     console.warn("Storage read error:", e);
   }
@@ -69,17 +238,22 @@ export async function ensureSeedData() {
   if (isFirebaseConfigured && db) {
     try {
       const roomsSnap = await getDocs(collection(db, "rooms"));
-      if (roomsSnap.empty) {
+      // Auto-upgrade Firestore to full 120-room 7-tier inventory
+      if (roomsSnap.size < 120) {
+        const batch = writeBatch(db);
         for (const r of DEFAULT_DATA.rooms) {
-          await setDoc(doc(db, "rooms", r.id), r);
+          batch.set(doc(db, "rooms", r.id), r, { merge: true });
         }
+        await batch.commit();
       }
+
       const usersSnap = await getDocs(collection(db, "staff_users"));
       if (usersSnap.empty) {
         for (const u of DEFAULT_DATA.staff_users) {
           await setDoc(doc(db, "staff_users", u.id), u);
         }
       }
+
       const settingsSnap = await getDocs(collection(db, "settings"));
       if (settingsSnap.empty) {
         for (const s of DEFAULT_DATA.settings) {
@@ -93,9 +267,7 @@ export async function ensureSeedData() {
   }
 
   Object.keys(DEFAULT_DATA).forEach((col) => {
-    if (!localStorage.getItem(STORAGE_PREFIX + col)) {
-      writeLocal(col, DEFAULT_DATA[col], false);
-    }
+    readLocal(col);
   });
 }
 
