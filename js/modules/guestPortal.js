@@ -326,7 +326,7 @@ export function showBookingReceiptModal(
           <span>Paid Now</span>
           <span class="font-mono">-${fmtMoney(currency, amountPaid)}</span>
         </div>
-        <div class="flex justify-between text-sm font-bold text-amber-300 pt-2 border-t border-slate-800">
+        <div class="flex justify-between text-sm font-bold text-amber-300 pt-1.5 border-t border-slate-800">
           <span>Total Balance After Downpayment (100% - 20%)</span>
           <span class="font-mono">${fmtMoney(currency, balanceAfterDownpayment)}</span>
         </div>
