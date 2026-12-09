@@ -523,8 +523,8 @@ window.doSignup = async function () {
       return;
     }
 
-    const formattedPhone = normalizePhPhone(phone);
-    if (!formattedPhone) {
+    const parsedPhone = parseStrict11DigitPhPhone(phone);
+    if (!parsedPhone) {
       if (errorEl) {
         errorEl.textContent = "Please enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).";
         errorEl.classList.remove("hidden");
@@ -541,12 +541,40 @@ window.doSignup = async function () {
       return;
     }
 
-    const exists = (appState.staffUsers || []).some(
+    const existingUsers =
+      Array.isArray(appState.staffUsers) && appState.staffUsers.length > 0
+        ? appState.staffUsers
+        : DEFAULT_STAFF_USERS;
+
+    const usernameTaken = existingUsers.some(
       (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
     );
-    if (exists) {
+    if (usernameTaken) {
       if (errorEl) {
         errorEl.textContent = "That username is already taken. Please choose another.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const emailBound = existingUsers.some(
+      (u) => String(u.email || "").trim().toLowerCase() === email.toLowerCase()
+    );
+    if (emailBound) {
+      if (errorEl) {
+        errorEl.textContent = "That Gmail address is already bound to an account.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const phoneBound = existingUsers.some((u) => {
+      const storedParsed = parseStrict11DigitPhPhone(u.phone);
+      return storedParsed && storedParsed.local11 === parsedPhone.local11;
+    });
+    if (phoneBound) {
+      if (errorEl) {
+        errorEl.textContent = "That mobile number is already bound to an account.";
         errorEl.classList.remove("hidden");
       }
       return;
@@ -555,7 +583,7 @@ window.doSignup = async function () {
     const hashed = await hashPassword(password);
     const newGuest = {
       name,
-      phone: formattedPhone,
+      phone: parsedPhone.intl13,
       email,
       username,
       password: hashed,
