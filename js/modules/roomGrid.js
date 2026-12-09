@@ -4,12 +4,46 @@ let activeTypeFilter = "ALL";
 let activeStatusFilter = "ALL";
 let searchRoomQuery = "";
 
+const TIER_OPTIONS = [
+  "Standard Room",
+  "Superior Room",
+  "Deluxe Room",
+  "Executive / Club Room",
+  "Family Room",
+  "Junior Suite / Studio",
+  "Suite"
+];
+
 function escapeAttr(val) {
   return String(val ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function getTierKey(room) {
+  return String(room?.subTier || room?.type || "Standard Room").trim();
+}
+
+function getTierPreviewDocId(tierName) {
+  return (
+    String(tierName || "standard")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "standard_room"
+  );
+}
+
+function findTierPreviewRecord(roomPreviews = [], tierName) {
+  const target = String(tierName || "").trim().toLowerCase();
+  return (
+    roomPreviews.find(
+      (p) =>
+        String(p.id || "").toLowerCase() === getTierPreviewDocId(target) ||
+        String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target
+    ) || null
+  );
 }
 
 function compressImageFileToDataUrl(file, maxWidth = 900, quality = 0.78) {
@@ -43,7 +77,7 @@ function compressImageFileToDataUrl(file, maxWidth = 900, quality = 0.78) {
 }
 
 export function renderRoomGrid(container, state, helpers) {
-  const { user, rooms, bookings, settings } = state;
+  const { user, rooms = [], bookings = [], settings = [], roomPreviews = [] } = state;
   const currency = settings[0]?.currency || "₱";
   const canCheckInOut = ["admin", "front_desk"].includes(user.role);
   const canClean = ["admin", "housekeeping"].includes(user.role);
@@ -82,8 +116,13 @@ export function renderRoomGrid(container, state, helpers) {
       effectiveStatus = "reserved";
     }
 
+    const tierName = getTierKey(room);
+    const tierPreview = findTierPreviewRecord(roomPreviews, tierName);
+
     return {
       ...room,
+      tierName,
+      tierPreview,
       effectiveStatus,
       activeBooking: checkedInBooking || reservedBooking || null
     };
@@ -115,23 +154,18 @@ export function renderRoomGrid(container, state, helpers) {
         : true
     );
 
-  const categoryKeys = [
-    "Standard Room",
-    "Superior Room",
-    "Deluxe Room",
-    "Executive / Club Room",
-    "Family Room",
-    "Junior Suite / Studio",
-    "Suite"
-  ];
-
   const types = [
     { key: "ALL", label: `All (${enrichedRooms.length})` },
-    ...categoryKeys.map((k) => ({
+    ...TIER_OPTIONS.map((k) => ({
       key: k,
       label: `${k.replace(" Room", "")} (${enrichedRooms.filter((r) => r.type === k).length})`
     }))
   ];
+
+  const defaultTierForModal =
+    activeTypeFilter !== "ALL"
+      ? activeTypeFilter
+      : filteredRooms[0]?.tierName || "Standard Room";
 
   container.innerHTML = `
     <div class="h-full flex flex-col min-h-0">
@@ -166,21 +200,32 @@ export function renderRoomGrid(container, state, helpers) {
       <!-- Full-Height Container Box -->
       <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col min-h-0">
         <!-- Category Tabs -->
-        <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-800 shrink-0">
-          ${types
-            .map(
-              (t) => `
-              <button type="button" data-filter-type="${t.key}"
-                class="px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                  activeTypeFilter === t.key
-                    ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
-                    : "bg-obsidian text-slate-400 border-slate-800 hover:text-slate-200"
-                }">
-                ${t.label}
-              </button>
-            `
-            )
-            .join("")}
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div class="flex flex-wrap gap-1.5">
+            ${types
+              .map(
+                (t) => `
+                <button type="button" data-filter-type="${t.key}"
+                  class="px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                    activeTypeFilter === t.key
+                      ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                      : "bg-obsidian text-slate-400 border-slate-800 hover:text-slate-200"
+                  }">
+                  ${t.label}
+                </button>
+              `
+              )
+              .join("")}
+          </div>
+
+          ${
+            canManageRooms
+              ? `<button type="button" data-edit-tier-preview="${escapeAttr(defaultTierForModal)}"
+                  class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-semibold cursor-pointer">
+                  Edit Tier Preview
+                </button>`
+              : ""
+          }
         </div>
 
         <!-- Status & Search Bar -->
@@ -209,7 +254,9 @@ export function renderRoomGrid(container, state, helpers) {
                 ? `<div class="col-span-full py-12 text-center text-xs text-slate-400">No rooms match your current filter.</div>`
                 : filteredRooms
                     .map((room) => {
-                      const tierLabel = room.subTier || room.type;
+                      const tierLabel = room.tierName;
+                      const prev = room.tierPreview || {};
+                      const descText = prev.description || room.description || "";
                       const b = room.activeBooking;
                       const canSetMaintenance =
                         canManageRooms &&
@@ -224,7 +271,7 @@ export function renderRoomGrid(container, state, helpers) {
                               <div>
                                 <span class="text-base font-bold text-white">Room ${room.roomNumber}</span>
                                 <span class="block mt-1 w-fit text-[10px] font-semibold px-2 py-0.5 rounded border ${typeBadge[room.type] || typeBadge["Standard Room"]}">
-                                  ${tierLabel}
+                                  ${escapeAttr(tierLabel)}
                                 </span>
                               </div>
                               <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${statusBadge[room.effectiveStatus] || ""}">
@@ -236,7 +283,7 @@ export function renderRoomGrid(container, state, helpers) {
                               ${currency}${Number(room.rate).toLocaleString()} <span class="text-slate-400 font-normal">/ night • Flr ${room.floor || room.roomNumber[0]}</span>
                             </p>
 
-                            ${room.description ? `<p class="text-[11px] text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">${escapeAttr(room.description)}</p>` : ""}
+                            ${descText ? `<p class="text-[11px] text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">${escapeAttr(descText)}</p>` : ""}
 
                             ${room.rush ? `<span class="inline-block mt-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">RUSH PRIORITY</span>` : ""}
 
@@ -286,7 +333,7 @@ export function renderRoomGrid(container, state, helpers) {
                             }
                             ${
                               canManageRooms
-                                ? `<button data-edit-preview="${room.id}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer">Edit Preview</button>`
+                                ? `<button data-edit-tier-preview="${escapeAttr(tierLabel)}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer">Edit Tier Preview</button>`
                                 : ""
                             }
                           </div>
@@ -455,99 +502,133 @@ export function renderRoomGrid(container, state, helpers) {
     btn.onclick = () => updateRecord("rooms", btn.dataset.rush, { rush: true });
   });
 
-  container.querySelectorAll("[data-edit-preview]").forEach((btn) => {
+  container.querySelectorAll("[data-edit-tier-preview]").forEach((btn) => {
     btn.onclick = () => {
-      const room = rooms.find((r) => r.id === btn.dataset.editPreview);
-      if (!room) return;
+      const initialTier = btn.dataset.editTierPreview || "Standard Room";
+      const allTiers = Array.from(
+        new Set([
+          ...TIER_OPTIONS,
+          ...rooms.map((r) => getTierKey(r)).filter(Boolean),
+          ...roomPreviews.map((p) => String(p.tier || p.subTier || p.type || "").trim()).filter(Boolean)
+        ])
+      );
 
-      const currentAmenitiesText = Array.isArray(room.customAmenities)
-        ? room.customAmenities.join(", ")
-        : room.customAmenities || "";
-      const currentImageSrc = room.imageUrl || room.image || room.photoUrl || "";
-      const isDataUrl = currentImageSrc.startsWith("data:");
+      let selectedTier = allTiers.includes(initialTier) ? initialTier : allTiers[0] || "Standard Room";
+      let selectedImage = "";
+
+      function readTierFields(tierName) {
+        const existing = findTierPreviewRecord(roomPreviews, tierName) || {};
+        const amenitiesText = Array.isArray(existing.amenities)
+          ? existing.amenities.join(", ")
+          : typeof existing.amenities === "string"
+          ? existing.amenities
+          : "";
+        const imgSrc = String(existing.imageUrl || existing.image || existing.photoUrl || "").trim();
+        return {
+          imageSrc: imgSrc,
+          isDataUrl: imgSrc.startsWith("data:"),
+          specs: String(existing.specs || "").trim(),
+          description: String(existing.description || "").trim(),
+          amenitiesText,
+          badge: String(existing.badge || "").trim()
+        };
+      }
+
+      const startData = readTierFields(selectedTier);
+      selectedImage = startData.imageSrc;
 
       helpers.openModal(`
         <div class="space-y-4 max-h-[85vh] overflow-y-auto pr-1">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
-              <h3 class="text-base font-bold text-white">Edit Room Preview — Room ${escapeAttr(room.roomNumber)}</h3>
-              <p class="text-xs text-slate-400">${escapeAttr(room.subTier || room.type || "Room")} • Updates Guest Portal Preview</p>
+              <h3 class="text-base font-bold text-white">Edit Tier Preview</h3>
+              <p class="text-xs text-slate-400">Applies to all rooms in the selected tier on the Guest Portal</p>
             </div>
-            <button type="button" id="close-prev-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+            <button type="button" id="close-tier-prev-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
 
-          <form id="room-preview-form" class="space-y-3.5">
+          <form id="tier-preview-form" class="space-y-3.5">
             <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Image (URL or Upload)</label>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">Room Tier</label>
+              <select id="tp-tier"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                ${allTiers
+                  .map(
+                    (t) =>
+                      `<option value="${escapeAttr(t)}" ${t === selectedTier ? "selected" : ""}>${escapeAttr(t)}</option>`
+                  )
+                  .join("")}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Image (URL or Upload)</label>
               <div class="flex flex-col sm:flex-row gap-2">
-                <input id="rp-url" type="text" value="${escapeAttr(isDataUrl ? "" : currentImageSrc)}"
+                <input id="tp-url" type="text" value="${escapeAttr(startData.isDataUrl ? "" : startData.imageSrc)}"
                   placeholder="Paste image URL or upload from device..."
                   class="flex-1 px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
                 <label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 text-center cursor-pointer shrink-0">
                   Upload File
-                  <input id="rp-file" type="file" accept="image/*" class="hidden" />
+                  <input id="tp-file" type="file" accept="image/*" class="hidden" />
                 </label>
-                <button type="button" id="rp-clear"
+                <button type="button" id="tp-clear"
                   class="px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 cursor-pointer shrink-0">
                   Clear
                 </button>
               </div>
               <div class="mt-2 rounded-xl overflow-hidden bg-obsidian border border-slate-800 h-32 flex items-center justify-center">
-                <img id="rp-img" src="${escapeAttr(currentImageSrc)}" alt="Preview"
-                  class="w-full h-full object-cover ${currentImageSrc ? "" : "hidden"}"
-                  onerror="this.classList.add('hidden'); document.getElementById('rp-empty').classList.remove('hidden');" />
-                <span id="rp-empty" class="text-xs text-slate-500 ${currentImageSrc ? "hidden" : ""}">No image set</span>
+                <img id="tp-img" src="${escapeAttr(startData.imageSrc)}" alt="Tier Preview"
+                  class="w-full h-full object-cover ${startData.imageSrc ? "" : "hidden"}"
+                  onerror="this.classList.add('hidden'); document.getElementById('tp-empty').classList.remove('hidden');" />
+                <span id="tp-empty" class="text-xs text-slate-500 ${startData.imageSrc ? "hidden" : ""}">No image set</span>
               </div>
             </div>
 
             <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Specs Line</label>
-              <input id="rp-specs" type="text" value="${escapeAttr(room.customSpecs || "")}"
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Specs Line</label>
+              <input id="tp-specs" type="text" value="${escapeAttr(startData.specs)}"
                 placeholder="e.g. 1 Queen Bed • Up to 2 Guests • 24 sqm"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
             <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Description</label>
-              <textarea id="rp-desc" rows="2"
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">${escapeAttr(room.description || "")}</textarea>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Description</label>
+              <textarea id="tp-desc" rows="2"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">${escapeAttr(startData.description)}</textarea>
             </div>
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Amenity Tags (Comma-Separated)</label>
-              <input id="rp-amenities" type="text" value="${escapeAttr(currentAmenitiesText)}"
+              <input id="tp-amenities" type="text" value="${escapeAttr(startData.amenitiesText)}"
                 placeholder="Free Wi-Fi, Smart TV, Air Conditioning, En-suite Shower"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Nightly Rate (${currency})</label>
-                <input id="rp-rate" type="number" min="0" step="0.01" required value="${Number(room.rate || 0)}"
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs font-mono text-white" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Preview Badge</label>
-                <input id="rp-badge" type="text" value="${escapeAttr(room.customBadge || "")}"
-                  placeholder="e.g. Cozy & Essential"
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
-              </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Preview Badge</label>
+              <input id="tp-badge" type="text" value="${escapeAttr(startData.badge)}"
+                placeholder="e.g. Cozy & Essential"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
             <div class="flex justify-end gap-2 pt-2">
-              <button type="button" id="cancel-prev-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Save Preview</button>
+              <button type="button" id="cancel-tier-prev-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Save Tier Preview</button>
             </div>
           </form>
         </div>
       `);
 
-      let selectedImage = currentImageSrc;
-      const urlInput = document.getElementById("rp-url");
-      const fileInput = document.getElementById("rp-file");
-      const clearBtn = document.getElementById("rp-clear");
-      const imgEl = document.getElementById("rp-img");
-      const emptyEl = document.getElementById("rp-empty");
+      const tierSelect = document.getElementById("tp-tier");
+      const urlInput = document.getElementById("tp-url");
+      const fileInput = document.getElementById("tp-file");
+      const clearBtn = document.getElementById("tp-clear");
+      const specsInput = document.getElementById("tp-specs");
+      const descInput = document.getElementById("tp-desc");
+      const amenitiesInput = document.getElementById("tp-amenities");
+      const badgeInput = document.getElementById("tp-badge");
+      const imgEl = document.getElementById("tp-img");
+      const emptyEl = document.getElementById("tp-empty");
 
       function setPreviewImg(src) {
         selectedImage = src || "";
@@ -561,6 +642,20 @@ export function renderRoomGrid(container, state, helpers) {
         emptyEl.classList.add("hidden");
         imgEl.classList.remove("hidden");
         imgEl.src = selectedImage;
+      }
+
+      if (tierSelect) {
+        tierSelect.onchange = () => {
+          selectedTier = tierSelect.value;
+          const data = readTierFields(selectedTier);
+          if (urlInput) urlInput.value = data.isDataUrl ? "" : data.imageSrc;
+          if (fileInput) fileInput.value = "";
+          if (specsInput) specsInput.value = data.specs;
+          if (descInput) descInput.value = data.description;
+          if (amenitiesInput) amenitiesInput.value = data.amenitiesText;
+          if (badgeInput) badgeInput.value = data.badge;
+          setPreviewImg(data.imageSrc);
+        };
       }
 
       if (urlInput) urlInput.oninput = () => setPreviewImg(urlInput.value.trim());
@@ -581,37 +676,45 @@ export function renderRoomGrid(container, state, helpers) {
         };
       }
 
-      document.getElementById("close-prev-modal").onclick = () => helpers.closeModal();
-      document.getElementById("cancel-prev-modal").onclick = () => helpers.closeModal();
+      document.getElementById("close-tier-prev-modal").onclick = () => helpers.closeModal();
+      document.getElementById("cancel-tier-prev-modal").onclick = () => helpers.closeModal();
 
-      document.getElementById("room-preview-form").onsubmit = async (e) => {
+      document.getElementById("tier-preview-form").onsubmit = async (e) => {
         e.preventDefault();
-        const customSpecs = document.getElementById("rp-specs")?.value.trim() || "";
-        const description = document.getElementById("rp-desc")?.value.trim() || "";
-        const customAmenities = (document.getElementById("rp-amenities")?.value || "")
+        const tierName = (tierSelect?.value || selectedTier || "Standard Room").trim();
+        const docId = getTierPreviewDocId(tierName);
+        const specs = specsInput?.value.trim() || "";
+        const description = descInput?.value.trim() || "";
+        const amenities = (amenitiesInput?.value || "")
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
-        const rate = Math.max(0, Number(document.getElementById("rp-rate")?.value ?? room.rate ?? 0));
-        const customBadge = document.getElementById("rp-badge")?.value.trim() || "";
+        const badge = badgeInput?.value.trim() || "";
         const finalImage = (urlInput?.value.trim() || selectedImage || "").trim();
         const nowIso = new Date().toISOString();
 
-        await updateRecord("rooms", room.id, {
+        const payload = {
+          id: docId,
+          tier: tierName,
           imageUrl: finalImage,
-          image: finalImage,
-          customSpecs,
+          specs,
           description,
-          customAmenities,
-          customBadge,
-          rate,
+          amenities,
+          badge,
           updatedAt: nowIso
-        });
+        };
+
+        const existing = findTierPreviewRecord(roomPreviews, tierName);
+        if (existing?.id) {
+          await updateRecord("room_previews", existing.id, payload);
+        } else {
+          await createRecord("room_previews", payload);
+        }
 
         await createRecord("audit_logs", {
-          action: "Updated Room Preview",
-          target: `Room ${room.roomNumber}`,
-          details: `Rate: ${currency}${rate.toLocaleString()} • Specs: ${customSpecs || "None"} • Amenities: ${customAmenities.join(", ") || "None"}`,
+          action: "Updated Tier Preview",
+          target: tierName,
+          details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
           actorName: user.name,
           actorUsername: user.username,
           actorRole: user.role,
