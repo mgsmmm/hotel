@@ -16,18 +16,17 @@ import { renderHousekeeping } from "./modules/housekeeping.js";
 import { renderReports } from "./modules/reports.js";
 import { renderAdminSettings } from "./modules/adminSettings.js";
 import { renderGuestPortal } from "./modules/guestPortal.js";
-import { renderRequests } from "./modules/request.js";
 
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
 
-// Leave deviceId empty ("") to use your default enabled TextBee device automatically
+// blank devID = default (i think) ps. but so far it works
 const TEXTBEE_CONFIG = {
   apiKey: "txb_x3quJDVDlTyNwLAcjiPwKsXD59lAUwFk",
   deviceId: ""
 };
 
-// Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
+// Google Apps Script Web App URL
 const GMAIL_OTP_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwgmKcZ5kV0rGjIGm5REvR3iMh4j1wqUZ5xTGA_5gf8LdsN4TcYyCH8-kPzjJFMc2jn/exec";
 
 const MODULE_SEARCH_PLACEHOLDERS = {
@@ -37,8 +36,7 @@ const MODULE_SEARCH_PLACEHOLDERS = {
   housekeeping: "Search room number or status...",
   reports: "Search receipts, logs, or staff...",
   adminSettings: "Search users, roles, or rates...",
-  guestPortal: "Search rooms or bookings...",
-  request: "Search room, guest, or request..."
+  guestPortal: "Search rooms or bookings..."
 };
 
 const ROLE_LABELS = {
@@ -73,8 +71,7 @@ const NAV_CONFIG = {
     { id: "roomGrid", label: "Room Grid (Live Status)", title: "Room Grid", subtitle: "View current room occupancy and status across floors" }
   ],
   guest: [
-    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Reserve a room with your contact details and view your stay" },
-    { id: "request", label: "Room Service & Requests", title: "Room Service & Requests", subtitle: "Submit stay requests (requires 20% downpayment) & view receipt" }
+    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Reserve a room with your contact details and view your stay" }
   ]
 };
 
@@ -93,7 +90,6 @@ const appState = {
   settings: []
 };
 
-// Strictly requires an 11-digit 09XXXXXXXXX number (or equivalent 639XXXXXXXXX)
 function parseStrict11DigitPhPhone(raw) {
   const cleaned = String(raw || "").trim();
   if (/^09\d{9}$/.test(cleaned)) {
@@ -121,7 +117,6 @@ function isValidGmail(email) {
   return /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(String(email || "").trim());
 }
 
-// Guest password policy: min 8 chars, >=1 uppercase, >=1 lowercase, >=1 number, >=1 special char
 function evaluateGuestPassword(pw) {
   const value = String(pw || "");
   const checks = {
@@ -320,6 +315,11 @@ function renderActiveModule() {
   const container = document.getElementById("module-container");
   if (!container || !appState.user) return;
 
+  const allowed = getAllowedModules(appState.user.role);
+  if (!allowed.some((m) => m.id === appState.activeModule)) {
+    appState.activeModule = allowed[0].id;
+  }
+
   const helpers = {
     navigateTo,
     openModal,
@@ -384,9 +384,6 @@ function renderActiveModule() {
       break;
     case "housekeeping":
       renderHousekeeping(container, appState, helpers);
-      break;
-    case "request":
-      renderRequests(container, appState, helpers, appState.moduleParams);
       break;
     case "reports":
       renderReports(container, appState, helpers);
@@ -613,7 +610,7 @@ window.doSignup = async function () {
   }
 };
 
-// Change Password for ANY logged-in user (Admin, Front Desk, Housekeeping, Guest)
+// Change Password for ANY logged-in user
 window.openChangePasswordModal = function () {
   if (!appState.user) return;
   const isGuest = appState.user.role === "guest";
@@ -715,7 +712,7 @@ window.openChangePasswordModal = function () {
 // Forgot password? (verify via gmail or signed-up 11-digit 09XXXXXXXXX SMS)
 window.openGuestPasswordReset = function () {
   let activeOtp = "";
-  let verificationChannel = ""; // "gmail" or "sms"
+  let verificationChannel = "";
   let matchedGuest = null;
 
   openModal(`
@@ -728,7 +725,7 @@ window.openGuestPasswordReset = function () {
         <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
       </div>
 
-      <!-- STEP 1: ENTER REGISTERED GMAIL OR 11-DIGIT 09 NUMBER -->
+      <!-- STEP 1 -->
       <div id="gpr-step-1" class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
@@ -742,7 +739,7 @@ window.openGuestPasswordReset = function () {
         </button>
       </div>
 
-      <!-- STEP 2: ENTER 6-DIGIT PIN & NEW PASSWORD -->
+      <!-- STEP 2 -->
       <form id="gpr-step-2" class="hidden space-y-3">
         <p id="gpr-sent-info" class="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5"></p>
 
@@ -1017,7 +1014,6 @@ async function bootstrap() {
     ["bookings", "bookings"],
     ["folio_items", "folioItems"],
     ["payments", "payments"],
-    ["guest_requests", "guestRequests"],
     ["audit_logs", "auditLogs"],
     ["staff_users", "staffUsers"],
     ["settings", "settings"]
