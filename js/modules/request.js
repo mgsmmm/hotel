@@ -21,6 +21,7 @@ function fmtMoney(currency, val) {
 export function renderRequests(container, state, helpers, params = {}) {
   const {
     user,
+    rooms = [],
     bookings = [],
     folioItems = [],
     payments = [],
@@ -97,13 +98,22 @@ export function renderRequests(container, state, helpers, params = {}) {
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 
     const bItems = folioItems.filter((f) => f.bookingId === selectedBooking.id && !f.voided);
-    const bSub =
-      bItems.length > 0
-        ? bItems.reduce((s, f) => s + Number(f.amount || 0), 0)
-        : Number(selectedBooking.roomSubtotal || 0);
-    const bTotal = bSub + bSub * (taxRate / 100);
-    const bPaid = Number(selectedBooking.downpaymentPaid || 0);
-    const bBalance = Math.max(0, bTotal - bPaid);
+    const matchingRoom = rooms.find(
+      (r) => r.id === selectedBooking.roomId || r.roomNumber === selectedBooking.roomNumber
+    );
+    const nights = Math.max(1, Number(selectedBooking.nights || 1));
+    const fallbackRoomSub = Number(matchingRoom?.rate || 0) * nights;
+    const roomSub =
+      Number(selectedBooking.roomSubtotal || 0) > 0
+        ? Number(selectedBooking.roomSubtotal)
+        : bItems.length === 0
+        ? fallbackRoomSub
+        : 0;
+    const addOnSub = bItems.reduce((s, f) => s + Number(f.amount || 0), 0);
+    const bSub = roomSub + addOnSub;
+    const bTotal = Math.round((bSub + bSub * (taxRate / 100)) * 100) / 100;
+    const bPaid = Math.round(Number(selectedBooking.downpaymentPaid || 0) * 100) / 100;
+    const bBalance = Math.max(0, Math.round((bTotal - bPaid) * 100) / 100);
 
     container.innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -171,9 +181,9 @@ export function renderRequests(container, state, helpers, params = {}) {
               <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Current Stay Balance Summary</p>
               <h4 class="text-base font-bold text-white mt-0.5">Room ${selectedBooking.roomNumber} • Receipt ${selectedBooking.downpaymentReceiptNo || "—"}</h4>
               <p class="text-xs text-slate-400 mt-0.5">
-                Total: <strong class="text-white">${fmtMoney(currency, bTotal)}</strong> •
-                Paid: <strong class="text-emerald-400">${fmtMoney(currency, bPaid)}</strong> •
-                Balance Due: <strong class="text-amber-300">${fmtMoney(currency, bBalance)}</strong>
+                100% Bill: <strong class="text-white">${fmtMoney(currency, bTotal)}</strong> •
+                Paid: <strong class="text-emerald-400">-${fmtMoney(currency, bPaid)}</strong> •
+                Balance (100% - 20%): <strong class="text-amber-300">${fmtMoney(currency, bBalance)}</strong>
               </p>
             </div>
             <button type="button" id="req-open-receipt-card"
@@ -254,6 +264,7 @@ export function renderRequests(container, state, helpers, params = {}) {
         booking: selectedBooking,
         payment: relatedPayment,
         folioItems,
+        rooms,
         currency,
         taxRate,
         hotelName
