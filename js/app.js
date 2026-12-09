@@ -15,6 +15,7 @@ import { renderHousekeeping } from "./modules/housekeeping.js";
 import { renderReports } from "./modules/reports.js";
 import { renderAdminSettings } from "./modules/adminSettings.js";
 import { renderGuestPortal } from "./modules/guestPortal.js";
+import { renderRequests } from "./modules/request.js";
 
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
@@ -26,7 +27,8 @@ const MODULE_SEARCH_PLACEHOLDERS = {
   housekeeping: "Search room number or status...",
   reports: "Search receipts, logs, or staff...",
   adminSettings: "Search users, roles, or rates...",
-  guestPortal: "Search rooms or bookings..."
+  guestPortal: "Search rooms or bookings...",
+  request: "Search room, guest, or request..."
 };
 
 const ROLE_LABELS = {
@@ -42,6 +44,7 @@ const NAV_CONFIG = {
     { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
     { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Room turnover queue, rush cleans & maintenance status" },
+    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Manage verified guest service requests & add-ons" },
     { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Collected revenue, payment receipts & staff activity audit logs" },
     { id: "adminSettings", label: "Admin Panel (Users & Rates)", title: "Admin Panel", subtitle: "Manage room rates, hotel tax settings & user accounts" },
     { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Preview room categories, reserve a room & track stay charges" }
@@ -51,14 +54,17 @@ const NAV_CONFIG = {
     { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
     { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Monitor room readiness and flag rush cleans" },
+    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Manage verified guest service requests & add-ons" },
     { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Payment receipts & staff activity audit logs" }
   ],
   housekeeping: [
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Clean dirty rooms, clear rush queue & report maintenance" },
+    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "View and fulfill room service & housekeeping requests" },
     { id: "roomGrid", label: "Room Grid (Live Status)", title: "Room Grid", subtitle: "View current room occupancy and status across floors" }
   ],
   guest: [
-    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Reserve a room with your contact details and view your stay" }
+    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Reserve a room with your contact details and view your stay" },
+    { id: "request", label: "Room Service & Requests", title: "Room Service & Requests", subtitle: "Submit stay requests (requires 20% downpayment) & view receipt" }
   ]
 };
 
@@ -71,6 +77,7 @@ const appState = {
   bookings: [],
   folioItems: [],
   payments: [],
+  guestRequests: [],
   auditLogs: [],
   staffUsers: [],
   settings: []
@@ -86,26 +93,21 @@ function applyModuleSearchFilter() {
     clearBtn.classList.toggle("hidden", query.length === 0);
   }
 
-  // Allow individual modules to register a custom filter hook if needed
   if (typeof window.filterActiveModule === "function") {
     window.filterActiveModule(query);
     return;
   }
 
-  // 1. Filter all table body rows across every module
   const tableRows = container.querySelectorAll("tbody tr");
   tableRows.forEach((row) => {
     const match = !query || row.textContent.toLowerCase().includes(query);
     row.style.display = match ? "" : "none";
   });
 
-  // 2. Filter card grids (Room Grid cards, Housekeeping cards, Guest Portal cards, etc.)
   const grids = container.querySelectorAll(".grid");
   grids.forEach((grid) => {
     const children = Array.from(grid.children);
-    // Only filter grids that hold multiple item cards (e.g. room cards, booking cards)
     if (children.length < 2) return;
-    // Skip top KPI summary strip grids unless they contain room/item cards
     const isCardCollection = children.some(
       (el) =>
         el.querySelector("button") ||
@@ -116,14 +118,12 @@ function applyModuleSearchFilter() {
     if (!isCardCollection) return;
 
     children.forEach((card) => {
-      // Do not hide cards that contain nested tables or form inputs
       if (card.querySelector("table, form")) return;
       const match = !query || card.textContent.toLowerCase().includes(query);
       card.style.display = match ? "" : "none";
     });
   });
 
-  // 3. Filter stacked list items (audit logs, activity feeds, task rows)
   container.querySelectorAll(".divide-y > div, [data-searchable]").forEach((item) => {
     if (item.querySelector("table, form")) return;
     const match = !query || item.textContent.toLowerCase().includes(query);
@@ -220,7 +220,6 @@ function navigateTo(moduleId, params = {}) {
   appState.moduleParams = params;
   localStorage.setItem(ACTIVE_MODULE_KEY, target.id);
 
-  // Reset search bar and update placeholder for the newly active module
   appState.searchQuery = "";
   window.filterActiveModule = null;
   const searchInput = document.getElementById("module-search-input");
@@ -269,6 +268,7 @@ function renderActiveModule() {
         await clearCollection("bookings");
         await clearCollection("folio_items");
         await clearCollection("payments");
+        await clearCollection("guest_requests");
         await clearCollection("audit_logs");
 
         if (includeAccounts) {
@@ -281,6 +281,7 @@ function renderActiveModule() {
         appState.bookings = [];
         appState.folioItems = [];
         appState.payments = [];
+        appState.guestRequests = [];
         appState.auditLogs = [];
 
         if (includeAccounts) {
@@ -311,6 +312,9 @@ function renderActiveModule() {
     case "housekeeping":
       renderHousekeeping(container, appState, helpers);
       break;
+    case "request":
+      renderRequests(container, appState, helpers, appState.moduleParams);
+      break;
     case "reports":
       renderReports(container, appState, helpers);
       break;
@@ -323,7 +327,6 @@ function renderActiveModule() {
       break;
   }
 
-  // Re-apply active search filter after module renders or updates from live data
   if (appState.searchQuery) {
     applyModuleSearchFilter();
   }
@@ -501,7 +504,6 @@ async function bootstrap() {
     });
   }
 
-  // 1. Restore session & active tab immediately so refreshing never logs you out or resets tab
   const savedRaw =
     localStorage.getItem(SESSION_KEY) ||
     localStorage.getItem("hotel_session_user");
@@ -517,7 +519,6 @@ async function bootstrap() {
     }
   }
 
-  // 2. Seed missing rooms/users/settings
   await ensureSeedData();
 
   const badge = document.getElementById("db-mode-badge");
@@ -525,12 +526,12 @@ async function bootstrap() {
     badge.textContent = isFirebaseConfigured ? "Firebase Live" : "Local Storage";
   }
 
-  // 3. Subscribe to live Firestore / Local collections
   const collections = [
     ["rooms", "rooms"],
     ["bookings", "bookings"],
     ["folio_items", "folioItems"],
     ["payments", "payments"],
+    ["guest_requests", "guestRequests"],
     ["audit_logs", "auditLogs"],
     ["staff_users", "staffUsers"],
     ["settings", "settings"]
