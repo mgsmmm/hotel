@@ -674,9 +674,16 @@ window.openGuestPasswordReset = function () {
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">New Password</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">New Password</label>
+            <button type="button" id="gpr-toggle-pass"
+              class="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer">
+              Show password
+            </button>
+          </div>
           <input id="gpr-new-pass" type="password" required minlength="6" placeholder="At least 6 characters"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+          <p id="gpr-pass-confirm" class="hidden mt-1.5 text-[11px] font-medium"></p>
         </div>
 
         <p id="gpr-err-2" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -690,6 +697,32 @@ window.openGuestPasswordReset = function () {
   `);
 
   document.getElementById("close-gpr-modal").onclick = closeModal;
+
+  const newPassInput = document.getElementById("gpr-new-pass");
+  const togglePassBtn = document.getElementById("gpr-toggle-pass");
+  const passConfirmEl = document.getElementById("gpr-pass-confirm");
+
+  togglePassBtn.onclick = () => {
+    const showing = newPassInput.type === "text";
+    newPassInput.type = showing ? "password" : "text";
+    togglePassBtn.textContent = showing ? "Show password" : "Hide password";
+  };
+
+  newPassInput.oninput = () => {
+    const val = newPassInput.value.trim();
+    if (!val) {
+      passConfirmEl.classList.add("hidden");
+      return;
+    }
+    passConfirmEl.classList.remove("hidden");
+    if (val.length < 6) {
+      passConfirmEl.textContent = `Too short (${val.length}/6 characters).`;
+      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400";
+    } else {
+      passConfirmEl.textContent = "✓ Password length confirmed (6+ characters).";
+      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400";
+    }
+  };
 
   document.getElementById("gpr-send-btn").onclick = async () => {
     const sendBtn = document.getElementById("gpr-send-btn");
@@ -808,9 +841,15 @@ window.openGuestPasswordReset = function () {
     e.preventDefault();
     const saveBtn = document.getElementById("gpr-save-btn");
     const enteredOtp = document.getElementById("gpr-otp").value.trim();
-    const newPass = document.getElementById("gpr-new-pass").value.trim();
+    const newPass = newPassInput.value.trim();
     const err2 = document.getElementById("gpr-err-2");
     err2.classList.add("hidden");
+
+    if (newPass.length < 6) {
+      err2.textContent = "New password must be at least 6 characters.";
+      err2.classList.remove("hidden");
+      return;
+    }
 
     saveBtn.disabled = true;
     saveBtn.textContent = "Verifying PIN...";
@@ -834,7 +873,7 @@ window.openGuestPasswordReset = function () {
       });
 
       closeModal();
-      alert(`Password updated for "${matchedGuest.username}". You can now sign in.`);
+      alert(`Password confirmed and updated for "${matchedGuest.username}". You can now sign in with your new password.`);
     } catch (err) {
       err2.textContent = err?.message || "Invalid 6-digit PIN.";
       err2.classList.remove("hidden");
