@@ -1,8 +1,23 @@
 import { createRecord, updateRecord, deleteRecord } from "../services/db.js";
 
+function fmtMoney(currency, val) {
+  return `${currency}${Number(val || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+
+function computeNights(checkIn, checkOut) {
+  const startMs = new Date(`${checkIn || ""}T00:00:00`).getTime();
+  const endMs = new Date(`${checkOut || ""}T00:00:00`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 1;
+  return Math.max(1, Math.round((endMs - startMs) / 86400000));
+}
+
 export function renderReservations(container, state, helpers) {
   const { user, rooms, bookings, settings } = state;
   const currency = settings[0]?.currency || "₱";
+  const taxRate = Number(settings[0]?.taxRate ?? 12);
 
   const activeBookedRoomIds = new Set(
     bookings
@@ -16,6 +31,8 @@ export function renderReservations(container, state, helpers) {
 
   const today = new Date().toISOString().split("T")[0];
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+
+  const activeBookings = bookings.filter((b) => b.status !== "checked_out");
 
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -41,7 +58,7 @@ export function renderReservations(container, state, helpers) {
                   : availableRooms
                       .map(
                         (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()}/night)</option>`
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
                       )
                       .join("")
               }
@@ -57,6 +74,26 @@ export function renderReservations(container, state, helpers) {
               <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
           </div>
+
+          <div class="p-3 rounded-xl bg-obsidian border border-slate-800 space-y-1 text-xs">
+            <div class="flex justify-between text-slate-400">
+              <span id="res-nights-label">Room Rate (1 night)</span>
+              <span id="res-subtotal" class="font-mono text-slate-200">${fmtMoney(currency, 0)}</span>
+            </div>
+            <div class="flex justify-between font-bold text-white pt-1 border-t border-slate-800">
+              <span>100% of Bill</span>
+              <span id="res-total" class="font-mono">${fmtMoney(currency, 0)}</span>
+            </div>
+            <div class="flex justify-between text-sky-400">
+              <span>20% Downpayment</span>
+              <span id="res-dp" class="font-mono">-${fmtMoney(currency, 0)}</span>
+            </div>
+            <div class="flex justify-between font-bold text-amber-300 pt-1 border-t border-slate-800">
+              <span>Balance After Downpayment (100% - 20%)</span>
+              <span id="res-balance" class="font-mono">${fmtMoney(currency, 0)}</span>
+            </div>
+          </div>
+
           <button type="submit" ${availableRooms.length === 0 ? "disabled" : ""}
             class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer">
             Create Reservation
@@ -72,26 +109,46 @@ export function renderReservations(container, state, helpers) {
               <tr class="border-b border-slate-800 text-slate-400">
                 <th class="pb-3">Room</th>
                 <th class="pb-3">Guest</th>
-                <th class="pb-3">Stay Dates</th>
+                <th class="pb-3">Stay & Billing</th>
                 <th class="pb-3">Status</th>
                 <th class="pb-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70">
               ${
-                bookings.filter((b) => b.status !== "checked_out").length === 0
+                activeBookings.length === 0
                   ? `<tr><td colspan="5" class="py-8 text-center text-slate-500">No active or upcoming bookings right now.</td></tr>`
-                  : bookings
-                      .filter((b) => b.status !== "checked_out")
-                      .map(
-                        (b) => `
+                  : activeBookings
+                      .map((b) => {
+                        const room = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
+                        const nights = Math.max(1, Number(b.nights || computeNights(b.checkIn, b.checkOut)));
+                        const roomSub =
+                          Number(b.roomSubtotal || 0) > 0
+                            ? Number(b.roomSubtotal)
+                            : Number(room?.rate || 0) * nights;
+                        const totalBill =
+                          Number(b.totalAmount || 0) > 0
+                            ? Number(b.totalAmount)
+                            : Math.round((roomSub + roomSub * (taxRate / 100)) * 100) / 100;
+                        const dp20 =
+                          Number(b.downpaymentRequired || 0) > 0
+                            ? Number(b.downpaymentRequired)
+                            : Math.round(totalBill * 0.2 * 100) / 100;
+                        const paid = Math.round(Number(b.downpaymentPaid || 0) * 100) / 100;
+                        const balAfter = Math.max(0, Math.round((totalBill - paid) * 100) / 100);
+
+                        return `
                         <tr>
                           <td class="py-3 font-bold text-white">Room ${b.roomNumber}</td>
                           <td class="py-3">
                             <p class="text-slate-200 font-medium">${b.guestName}</p>
                             <p class="text-slate-500">${b.guestPhone || ""}</p>
                           </td>
-                          <td class="py-3 text-slate-300">${b.checkIn} → ${b.checkOut}</td>
+                          <td class="py-3 text-slate-300 space-y-0.5">
+                            <p>${b.checkIn} → ${b.checkOut} (${nights}n)</p>
+                            <p class="text-[11px] text-slate-400">100% Bill: <strong class="text-white font-mono">${fmtMoney(currency, totalBill)}</strong> • 20% DP: <span class="text-sky-400 font-mono">-${fmtMoney(currency, dp20)}</span></p>
+                            <p class="text-[11px] text-amber-300 font-semibold">Balance (100% - 20%): <span class="font-mono">${fmtMoney(currency, balAfter)}</span></p>
+                          </td>
                           <td class="py-3">
                             <span class="px-2 py-0.5 rounded-full text-[11px] border capitalize ${
                               b.status === "checked_in"
@@ -115,8 +172,8 @@ export function renderReservations(container, state, helpers) {
                             <button data-cancel-b="${b.id}" class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer">Cancel</button>
                           </td>
                         </tr>
-                      `
-                      )
+                      `;
+                      })
                       .join("")
               }
             </tbody>
@@ -125,6 +182,36 @@ export function renderReservations(container, state, helpers) {
       </div>
     </div>
   `;
+
+  const roomSel = document.getElementById("res-room");
+  const inInput = document.getElementById("res-in");
+  const outInput = document.getElementById("res-out");
+
+  function updateSummary() {
+    const selected = availableRooms.find((r) => r.id === roomSel?.value);
+    const nights = computeNights(inInput?.value, outInput?.value);
+    const subtotal = Number(selected?.rate || 0) * nights;
+    const total = Math.round((subtotal + subtotal * (taxRate / 100)) * 100) / 100;
+    const dp20 = Math.round(total * 0.2 * 100) / 100;
+    const balance = Math.max(0, Math.round((total - dp20) * 100) / 100);
+
+    const nightsEl = document.getElementById("res-nights-label");
+    const subEl = document.getElementById("res-subtotal");
+    const totEl = document.getElementById("res-total");
+    const dpEl = document.getElementById("res-dp");
+    const balEl = document.getElementById("res-balance");
+
+    if (nightsEl) nightsEl.textContent = `Room Rate (${nights} night(s))`;
+    if (subEl) subEl.textContent = fmtMoney(currency, subtotal);
+    if (totEl) totEl.textContent = fmtMoney(currency, total);
+    if (dpEl) dpEl.textContent = `-${fmtMoney(currency, dp20)}`;
+    if (balEl) balEl.textContent = fmtMoney(currency, balance);
+  }
+
+  if (roomSel) roomSel.onchange = updateSummary;
+  if (inInput) inInput.onchange = updateSummary;
+  if (outInput) outInput.onchange = updateSummary;
+  updateSummary();
 
   document.getElementById("res-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -141,16 +228,24 @@ export function renderReservations(container, state, helpers) {
 
     const checkIn = document.getElementById("res-in").value;
     const checkOut = document.getElementById("res-out").value;
-    const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000));
+    const nights = computeNights(checkIn, checkOut);
+    const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
+    const totalAmount = Math.round((roomSubtotal + roomSubtotal * (taxRate / 100)) * 100) / 100;
+    const downpaymentRequired = Math.round(totalAmount * 0.2 * 100) / 100;
 
     await createRecord("bookings", {
       roomId: room.id,
       roomNumber: room.roomNumber,
+      roomType: room.subTier || room.type,
       guestName: document.getElementById("res-guest").value.trim(),
       guestPhone: document.getElementById("res-phone").value.trim(),
       checkIn,
       checkOut,
       nights,
+      roomSubtotal,
+      totalAmount,
+      downpaymentRequired,
+      downpaymentPaid: 0,
       status: "reserved"
     });
 
@@ -162,19 +257,31 @@ export function renderReservations(container, state, helpers) {
       const b = bookings.find((x) => x.id === btn.dataset.checkinB);
       if (!b) return;
       const room = rooms.find((r) => r.id === b.roomId);
-      await updateRecord("bookings", b.id, { status: "checked_in" });
+      const nights = Math.max(1, Number(b.nights || computeNights(b.checkIn, b.checkOut)));
+      const roomAmount =
+        Number(b.roomSubtotal || 0) > 0
+          ? Number(b.roomSubtotal)
+          : nights * Number(room?.rate || 0);
+
+      await updateRecord("bookings", b.id, {
+        status: "checked_in",
+        nights,
+        roomSubtotal: roomAmount
+      });
       if (room) {
         await updateRecord("rooms", room.id, { status: "occupied", rush: false });
-        await createRecord("folio_items", {
-          bookingId: b.id,
-          roomNumber: b.roomNumber,
-          description: `Room Charge (${b.nights} Night(s) @ ${currency}${Number(room.rate).toLocaleString()})`,
-          amount: b.nights * Number(room.rate),
-          category: "room_charge",
-          addedBy: user.name,
-          voided: false,
-          createdAt: new Date().toISOString()
-        });
+        if (roomAmount > 0) {
+          await createRecord("folio_items", {
+            bookingId: b.id,
+            roomNumber: b.roomNumber,
+            description: `Room Stay (${nights} Night(s) @ ${fmtMoney(currency, room.rate)})`,
+            amount: roomAmount,
+            category: "room_stay",
+            addedBy: user.name,
+            voided: false,
+            createdAt: new Date().toISOString()
+          });
+        }
       }
     };
   });
