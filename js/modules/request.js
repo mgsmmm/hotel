@@ -17,6 +17,12 @@ function fmtMoney(currency, val) {
   })}`;
 }
 
+function isBookingActive(booking) {
+  if (!booking) return false;
+  const st = String(booking.status || "").toLowerCase();
+  return st !== "checked_out" && st !== "cancelled" && st !== "canceled";
+}
+
 async function postRequestChargeToFolio(req, user, currency) {
   const chargeAmount = Number(req.amount || 0);
   if (chargeAmount <= 0 || req.billedToFolio || !req.bookingId) return false;
@@ -80,14 +86,14 @@ export function renderRequests(container, state, helpers, params = {}) {
     return;
   }
 
-  const activeBookings = bookings.filter((b) => {
-    const st = String(b.status || "").toLowerCase();
-    return st !== "checked_out" && st !== "cancelled" && st !== "canceled";
-  });
+  const activeBookings = bookings.filter(isBookingActive);
+  const activeBookingIds = new Set(activeBookings.map((b) => b.id));
 
-  const sortedRequests = [...guestRequests].sort((a, b) =>
-    String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
-  );
+  const visibleRequests = guestRequests
+    .filter((r) => !r.bookingId || activeBookingIds.has(r.bookingId))
+    .sort((a, b) =>
+      String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
 
   const defaultBookingId = params?.bookingId || activeBookings[0]?.id || "";
 
@@ -158,13 +164,13 @@ export function renderRequests(container, state, helpers, params = {}) {
             <p class="text-xs text-slate-400 mt-0.5">Track progress and sync paid add-on charges to guest folios</p>
           </div>
           <span class="text-xs font-semibold px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            ${sortedRequests.filter((r) => r.status !== "completed").length} Active Request(s)
+            ${visibleRequests.filter((r) => r.status !== "completed").length} Active Request(s)
           </span>
         </div>
 
         ${
-          sortedRequests.length === 0
-            ? `<div class="py-12 text-center text-sm text-slate-400">No guest requests logged yet.</div>`
+          visibleRequests.length === 0
+            ? `<div class="py-12 text-center text-sm text-slate-400">No active guest requests right now.</div>`
             : `<div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead>
@@ -177,7 +183,7 @@ export function renderRequests(container, state, helpers, params = {}) {
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-800/70">
-                    ${sortedRequests
+                    ${visibleRequests
                       .map((r) => {
                         const badgeClass =
                           r.status === "completed"
