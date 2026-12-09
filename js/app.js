@@ -27,8 +27,8 @@ const TEXTBEE_CONFIG = {
   deviceId: ""
 };
 
-// Paste your deployed Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
-const GMAIL_OTP_WEBHOOK_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+// Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
+const GMAIL_OTP_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwgmKcZ5kV0rGjIGm5REvR3iMh4j1wqUZ5xTGA_5gf8LdsN4TcYyCH8-kPzjJFMc2jn/exec";
 
 const MODULE_SEARCH_PLACEHOLDERS = {
   roomGrid: "Search rooms, floor, type, or guest...",
