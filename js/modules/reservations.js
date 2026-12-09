@@ -8,11 +8,51 @@ function fmtMoney(currency, val) {
   })}`;
 }
 
+function parseDateMs(dateStr) {
+  if (!dateStr) return NaN;
+  return new Date(`${dateStr}T00:00:00`).getTime();
+}
+
 function computeNights(checkIn, checkOut) {
-  const startMs = new Date(`${checkIn || ""}T00:00:00`).getTime();
-  const endMs = new Date(`${checkOut || ""}T00:00:00`).getTime();
+  const startMs = parseDateMs(checkIn);
+  const endMs = parseDateMs(checkOut);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 1;
   return Math.max(1, Math.round((endMs - startMs) / 86400000));
+}
+
+function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
+  if (!room || room.status === "maintenance" || room.status === "out_of_service") {
+    return false;
+  }
+
+  const reqStart = parseDateMs(checkIn);
+  const reqEnd = parseDateMs(checkOut);
+
+  return !bookings.some((b) => {
+    if (b.status !== "reserved" && b.status !== "checked_in") return false;
+    const matchesRoom =
+      (room.id && b.roomId === room.id) ||
+      (room.roomNumber && String(b.roomNumber) === String(room.roomNumber));
+    if (!matchesRoom) return false;
+
+    const bStart = parseDateMs(b.checkIn);
+    const bEnd = parseDateMs(b.checkOut);
+
+    if (
+      !Number.isFinite(reqStart) ||
+      !Number.isFinite(reqEnd) ||
+      !Number.isFinite(bStart) ||
+      !Number.isFinite(bEnd)
+    ) {
+      return room.status !== "available";
+    }
+
+    const effectiveReqEnd = reqEnd > reqStart ? reqEnd : reqStart + 86400000;
+    const effectiveBEnd = bEnd > bStart ? bEnd : bStart + 86400000;
+
+    // Checkout on Dec 14 makes Dec 14 check-in available (Dec 14 < Dec 14 is false)
+    return reqStart < effectiveBEnd && effectiveReqEnd > bStart;
+  });
 }
 
 export function renderReservations(container, state, helpers) {
@@ -20,18 +60,12 @@ export function renderReservations(container, state, helpers) {
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
-  const activeBookedRoomIds = new Set(
-    bookings
-      .filter((b) => b.status === "reserved" || b.status === "checked_in")
-      .map((b) => b.roomId)
-  );
-
-  const availableRooms = [...rooms]
-    .filter((r) => r.status === "available" && !activeBookedRoomIds.has(r.id))
-    .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
-
   const today = new Date().toISOString().split("T")[0];
   const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+
+  const initialAvailableRooms = [...rooms]
+    .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
+    .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
   const activeBookings = bookings.filter((b) => b.status !== "checked_out");
 
@@ -39,9 +73,38 @@ export function renderReservations(container, state, helpers) {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 h-fit">
         <h3 class="text-base font-bold text-white mb-1">New Reservation</h3>
-        <p class="text-xs text-slate-400 mb-4">Book a room or pre-assign an arrival</p>
+        <p class="text-xs text-slate-400 mb-4">Select check-in & check-out dates first, then assign an available room</p>
 
         <form id="res-form" class="space-y-3.5">
+          <!-- 1. CHECK-IN & CHECK-OUT DATES FIRST -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-sky-400 mb-1">1. Check-In</label>
+              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-sky-400 mb-1">Check-Out</label>
+              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+            </div>
+          </div>
+
+          <!-- 2. AVAILABLE ROOMS FOR CHOSEN DATES -->
+          <div>
+            <label id="res-room-label" class="block text-xs text-slate-400 mb-1">2. Assign Available Room (${initialAvailableRooms.length} available)</label>
+            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+              ${
+                initialAvailableRooms.length === 0
+                  ? `<option value="">No rooms available for selected dates</option>`
+                  : initialAvailableRooms
+                      .map(
+                        (r) =>
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
+                      )
+                      .join("")
+              }
+            </select>
+          </div>
+
           <div>
             <label class="block text-xs text-slate-400 mb-1">Guest Full Name</label>
             <input id="res-guest" required placeholder="Full Name" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
@@ -56,32 +119,6 @@ export function renderReservations(container, state, helpers) {
               <span class="text-xs font-medium text-white">PWD / Senior Citizen (20% Off + VAT Exempt)</span>
               <input id="res-pwd-senior" type="checkbox" class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500" />
             </label>
-          </div>
-
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Assign Room (${availableRooms.length} available)</label>
-            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
-              ${
-                availableRooms.length === 0
-                  ? `<option value="">No available rooms</option>`
-                  : availableRooms
-                      .map(
-                        (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
-                      )
-                      .join("")
-              }
-            </select>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Check-In</label>
-              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Check-Out</label>
-              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
-            </div>
           </div>
 
           <div class="p-3 rounded-xl bg-obsidian border border-slate-800 space-y-1 text-xs">
@@ -107,7 +144,7 @@ export function renderReservations(container, state, helpers) {
             </div>
           </div>
 
-          <button type="submit" ${availableRooms.length === 0 ? "disabled" : ""}
+          <button type="submit" id="res-submit-btn" ${initialAvailableRooms.length === 0 ? "disabled" : ""}
             class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer">
             Create Reservation
           </button>
@@ -212,14 +249,18 @@ export function renderReservations(container, state, helpers) {
   `;
 
   const roomSel = document.getElementById("res-room");
+  const roomLabel = document.getElementById("res-room-label");
+  const submitBtn = document.getElementById("res-submit-btn");
   const inInput = document.getElementById("res-in");
   const outInput = document.getElementById("res-out");
   const pwdSeniorCb = document.getElementById("res-pwd-senior");
 
+  let currentAvailableRooms = [...initialAvailableRooms];
+
   function updateSummary() {
-    const selected = availableRooms.find((r) => r.id === roomSel?.value);
+    const selected = currentAvailableRooms.find((r) => r.id === roomSel?.value) || currentAvailableRooms[0] || null;
     const nights = computeNights(inInput?.value, outInput?.value);
-    const subtotal = Number(selected?.rate || 0) * nights;
+    const subtotal = selected ? Number(selected.rate || 0) * nights : 0;
     const isPwdSenior = Boolean(pwdSeniorCb?.checked);
 
     const calc = calculateBillBreakdown({
@@ -247,29 +288,64 @@ export function renderReservations(container, state, helpers) {
     if (totEl) totEl.textContent = fmtMoney(currency, calc.totalBill);
     if (dpEl) dpEl.textContent = `-${fmtMoney(currency, calc.downpayment20)}`;
     if (balEl) balEl.textContent = fmtMoney(currency, calc.balanceAfterDownpayment);
+    if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
   }
 
+  function refreshAvailableRoomsForDates() {
+    if (inInput?.value && outInput?.value && outInput.value <= inInput.value) {
+      const nextDay = new Date(parseDateMs(inInput.value) + 86400000).toISOString().split("T")[0];
+      if (Number.isFinite(parseDateMs(inInput.value))) {
+        outInput.value = nextDay;
+      }
+    }
+
+    const previousRoomId = roomSel?.value;
+    currentAvailableRooms = [...rooms]
+      .filter((r) => isRoomAvailableForDates(r, bookings, inInput?.value, outInput?.value))
+      .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
+
+    if (roomLabel) {
+      roomLabel.textContent = `2. Assign Available Room (${currentAvailableRooms.length} available)`;
+    }
+
+    if (roomSel) {
+      if (currentAvailableRooms.length === 0) {
+        roomSel.innerHTML = `<option value="">No rooms available for selected dates</option>`;
+      } else {
+        roomSel.innerHTML = currentAvailableRooms
+          .map(
+            (r) =>
+              `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
+          )
+          .join("");
+        if (currentAvailableRooms.some((r) => r.id === previousRoomId)) {
+          roomSel.value = previousRoomId;
+        }
+      }
+    }
+
+    updateSummary();
+  }
+
+  if (inInput) inInput.onchange = refreshAvailableRoomsForDates;
+  if (outInput) outInput.onchange = refreshAvailableRoomsForDates;
   if (roomSel) roomSel.onchange = updateSummary;
-  if (inInput) inInput.onchange = updateSummary;
-  if (outInput) outInput.onchange = updateSummary;
   if (pwdSeniorCb) pwdSeniorCb.onchange = updateSummary;
   updateSummary();
 
   document.getElementById("res-form").onsubmit = async (e) => {
     e.preventDefault();
-    const room = rooms.find((r) => r.id === document.getElementById("res-room").value);
+    const checkIn = document.getElementById("res-in").value;
+    const checkOut = document.getElementById("res-out").value;
+    const room = currentAvailableRooms.find((r) => r.id === document.getElementById("res-room").value) || rooms.find((r) => r.id === document.getElementById("res-room").value);
     if (!room) return;
 
-    const alreadyTaken = bookings.some(
-      (b) => b.roomId === room.id && (b.status === "reserved" || b.status === "checked_in")
-    );
-    if (alreadyTaken || room.status !== "available") {
-      alert(`Room ${room.roomNumber} is already reserved or occupied.`);
+    if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
+      alert(`Room ${room.roomNumber} is not available for ${checkIn} → ${checkOut}.`);
+      refreshAvailableRoomsForDates();
       return;
     }
 
-    const checkIn = document.getElementById("res-in").value;
-    const checkOut = document.getElementById("res-out").value;
     const nights = computeNights(checkIn, checkOut);
     const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
     const isPwdSenior = Boolean(document.getElementById("res-pwd-senior")?.checked);
@@ -299,7 +375,9 @@ export function renderReservations(container, state, helpers) {
       status: "reserved"
     });
 
-    await updateRecord("rooms", room.id, { status: "reserved" });
+    if (checkIn <= today && room.status === "available") {
+      await updateRecord("rooms", room.id, { status: "reserved" });
+    }
   };
 
   container.querySelectorAll("[data-checkin-b]").forEach((btn) => {
