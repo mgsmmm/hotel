@@ -13,26 +13,86 @@ const ROLE_LABELS = {
 
 const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
 
-function getNextRoomNumber(rooms = []) {
-  let maxNum = 100;
-  for (const r of rooms) {
-    const raw = String(r?.roomNumber ?? r?.id ?? "");
-    const match = raw.match(/\d+/);
-    if (match) {
-      const parsed = parseInt(match[0], 10);
-      if (!Number.isNaN(parsed) && parsed > maxNum) {
-        maxNum = parsed;
+// Maps each tier to its allowed floor(s) and room-number blocks (X01-X99)
+const TIER_FLOOR_RANGES = {
+  "Standard Room": [
+    { floor: 1, min: 101, max: 199 },
+    { floor: 2, min: 201, max: 299 }
+  ],
+  "Superior Room": [{ floor: 3, min: 301, max: 399 }],
+  "Deluxe Room": [{ floor: 4, min: 401, max: 499 }],
+  "Executive / Club Room": [{ floor: 5, min: 501, max: 599 }],
+  "Family Room": [{ floor: 6, min: 601, max: 699 }],
+  "Junior Suite / Studio": [{ floor: 7, min: 701, max: 799 }],
+  "Suite": [{ floor: 8, min: 801, max: 899 }]
+};
+
+function getTierRanges(tierName) {
+  if (TIER_FLOOR_RANGES[tierName]) {
+    return TIER_FLOOR_RANGES[tierName];
+  }
+  const fallbackFloor = Number(ROOM_CATEGORY_INFO[tierName]?.floor) || 1;
+  const clamped = Math.min(Math.max(fallbackFloor, 1), 8);
+  return [{ floor: clamped, min: clamped * 100 + 1, max: clamped * 100 + 99 }];
+}
+
+function parseRoomNum(val) {
+  const match = String(val ?? "").match(/\d+/);
+  return match ? parseInt(match[0], 10) : NaN;
+}
+
+function getNextRoomForTier(tierName, rooms = []) {
+  const ranges = getTierRanges(tierName);
+  const usedNumbers = new Set(
+    (Array.isArray(rooms) ? rooms : [])
+      .map((r) => parseRoomNum(r?.roomNumber ?? r?.id))
+      .filter((n) => !Number.isNaN(n))
+  );
+
+  for (const range of ranges) {
+    let maxInRange = range.min - 1;
+    for (const r of Array.isArray(rooms) ? rooms : []) {
+      if (r?.type !== tierName) continue;
+      const n = parseRoomNum(r?.roomNumber ?? r?.id);
+      if (!Number.isNaN(n) && n >= range.min && n <= range.max && n > maxInRange) {
+        maxInRange = n;
+      }
+    }
+
+    // Check from maxInRange + 1 upward within this floor block, skipping any already-used number
+    for (let candidate = Math.max(range.min, maxInRange + 1); candidate <= range.max; candidate++) {
+      if (candidate % 100 === 0) continue;
+      if (!usedNumbers.has(candidate)) {
+        return {
+          roomNumber: String(candidate),
+          floor: range.floor,
+          rangeLabel: `${range.min}–${range.max}`,
+          full: false
+        };
+      }
+    }
+
+    // Fallback: check earlier slots in the same block if an earlier room was deleted
+    for (let candidate = range.min; candidate <= range.max; candidate++) {
+      if (candidate % 100 === 0) continue;
+      if (!usedNumbers.has(candidate)) {
+        return {
+          roomNumber: String(candidate),
+          floor: range.floor,
+          rangeLabel: `${range.min}–${range.max}`,
+          full: false
+        };
       }
     }
   }
-  return String(maxNum + 1);
-}
 
-function getFloorForRoomNumber(roomNumberStr, fallbackFloor = 1) {
-  const num = parseInt(String(roomNumberStr || ""), 10);
-  if (Number.isNaN(num) || num < 100) return fallbackFloor;
-  if (num >= 1000) return Math.floor(num / 100);
-  return Math.floor(num / 100) || fallbackFloor;
+  const lastRange = ranges[ranges.length - 1];
+  return {
+    roomNumber: "",
+    floor: lastRange.floor,
+    rangeLabel: `${ranges[0].min}–${lastRange.max}`,
+    full: true
+  };
 }
 
 export function renderAdminSettings(container, appState, helpers) {
@@ -259,7 +319,7 @@ export function renderAdminSettings(container, appState, helpers) {
     </div>
   `;
 
-  // Open + Rooms Pop-up Modal
+  // Open + Rooms Pop-up Modal (Tier dropdown only -> auto room number + floor per tier)
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
     openAddRoomBtn.addEventListener("click", () => {
@@ -269,13 +329,12 @@ export function renderAdminSettings(container, appState, helpers) {
 
       const getTierPreview = (tier) => {
         const currentRooms = Array.isArray(appState.rooms) ? appState.rooms : [];
-        const nextNum = getNextRoomNumber(currentRooms);
+        const nextInfo = getNextRoomForTier(tier, currentRooms);
         const sample = currentRooms.find((r) => r.type === tier);
-        const info = ROOM_CATEGORY_INFO[tier] || { rate: 2500, floor: 1, description: "" };
+        const info = ROOM_CATEGORY_INFO[tier] || { rate: 2500, description: "" };
         const rate = sample ? Number(sample.rate) : Number(info.rate);
-        const floor = getFloorForRoomNumber(nextNum, sample?.floor ?? info.floor ?? 1);
         const desc = sample?.description || info.description || "";
-        return { nextNum, rate, floor, desc };
+        return { ...nextInfo, rate, desc };
       };
 
       const initial = getTierPreview(defaultTier);
@@ -286,7 +345,7 @@ export function renderAdminSettings(container, appState, helpers) {
             <div>
               <h3 class="text-base font-bold text-slate-900 dark:text-white">Add New Room</h3>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Room number auto-increments from the latest room (e.g. 999 → 1000).
+                Choose a tier—room number auto-increments within that tier's floor range.
               </p>
             </div>
             <button type="button" id="close-add-room-modal"
@@ -308,27 +367,28 @@ export function renderAdminSettings(container, appState, helpers) {
               </select>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Auto Room Number
-                </label>
-                <input id="modal-room-number" type="text" readonly value="${initial.nextNum}"
-                  class="w-full px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold text-sky-600 dark:text-sky-400" />
+            <div class="text-xs text-slate-500 dark:text-slate-400 bg-obsidian border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span>Next Room Number:</span>
+                <span id="modal-room-number" class="font-mono text-sm font-bold text-sky-600 dark:text-sky-400">
+                  ${initial.full ? "Range Full" : initial.roomNumber}
+                </span>
               </div>
-
-              <div>
-                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Nightly Rate (${currSymbol})
-                </label>
-                <input id="modal-room-rate" type="number" min="100" step="50" value="${initial.rate}"
-                  class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+              <div class="flex items-center justify-between">
+                <span>Floor (Range):</span>
+                <span id="modal-room-floor" class="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  Floor ${initial.floor} (${initial.rangeLabel})
+                </span>
               </div>
-            </div>
-
-            <div class="text-xs text-slate-500 dark:text-slate-400 bg-obsidian border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1">
-              <div>Floor: <span id="modal-room-floor" class="font-mono font-semibold text-slate-800 dark:text-slate-200">${initial.floor}</span></div>
-              <p id="modal-room-desc" class="text-[11px]">${initial.desc}</p>
+              <div class="flex items-center justify-between">
+                <span>Nightly Rate:</span>
+                <span id="modal-room-rate" class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                  ${currSymbol}${initial.rate.toLocaleString()}
+                </span>
+              </div>
+              <p id="modal-room-desc" class="text-[11px] pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                ${initial.desc}
+              </p>
             </div>
 
             <p id="modal-add-room-err" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -338,8 +398,8 @@ export function renderAdminSettings(container, appState, helpers) {
                 class="px-3.5 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-semibold cursor-pointer">
                 Cancel
               </button>
-              <button type="submit" id="submit-modal-add-room"
-                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+              <button type="submit" id="submit-modal-add-room" ${initial.full ? "disabled" : ""}
+                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer">
                 Create Room
               </button>
             </div>
@@ -347,7 +407,6 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
       `);
 
-      const modalBackdrop = document.getElementById("modal-backdrop");
       const closeBtn = document.getElementById("close-add-room-modal");
       const cancelBtn = document.getElementById("cancel-add-room-modal");
       const tierEl = document.getElementById("modal-room-tier");
@@ -361,10 +420,16 @@ export function renderAdminSettings(container, appState, helpers) {
 
       const refreshModalPreview = () => {
         const preview = getTierPreview(tierEl.value);
-        numEl.value = preview.nextNum;
-        rateEl.value = preview.rate;
-        floorEl.textContent = String(preview.floor);
+        errEl.classList.add("hidden");
+        numEl.textContent = preview.full ? "Range Full" : preview.roomNumber;
+        floorEl.textContent = `Floor ${preview.floor} (${preview.rangeLabel})`;
+        rateEl.textContent = `${currSymbol}${preview.rate.toLocaleString()}`;
         descEl.textContent = preview.desc;
+        submitEl.disabled = preview.full;
+        if (preview.full) {
+          errEl.textContent = `All room numbers in ${tierEl.value} (${preview.rangeLabel}) are already taken.`;
+          errEl.classList.remove("hidden");
+        }
       };
 
       tierEl.addEventListener("change", refreshModalPreview);
@@ -378,18 +443,19 @@ export function renderAdminSettings(container, appState, helpers) {
 
         const selectedTier = tierEl.value;
         const currentRooms = Array.isArray(appState.rooms) ? appState.rooms : [];
-        const roomNumber = getNextRoomNumber(currentRooms);
-        const rate = Number(rateEl.value);
-        const info = ROOM_CATEGORY_INFO[selectedTier] || { floor: 1, description: "" };
-        const sample = currentRooms.find((r) => r.type === selectedTier);
-        const floor = getFloorForRoomNumber(roomNumber, sample?.floor ?? info.floor ?? 1);
-        const description = sample?.description || info.description || "";
+        const nextInfo = getNextRoomForTier(selectedTier, currentRooms);
 
-        if (!rate || rate <= 0) {
-          errEl.textContent = "Please enter a valid nightly rate.";
+        if (nextInfo.full || !nextInfo.roomNumber) {
+          errEl.textContent = `No available room numbers left in ${selectedTier} (${nextInfo.rangeLabel}).`;
           errEl.classList.remove("hidden");
           return;
         }
+
+        const sample = currentRooms.find((r) => r.type === selectedTier);
+        const info = ROOM_CATEGORY_INFO[selectedTier] || { rate: 2500, description: "" };
+        const rate = sample ? Number(sample.rate) : Number(info.rate);
+        const description = sample?.description || info.description || "";
+        const roomNumber = nextInfo.roomNumber;
 
         submitEl.disabled = true;
         submitEl.textContent = "Creating...";
@@ -399,7 +465,7 @@ export function renderAdminSettings(container, appState, helpers) {
             id: `r${roomNumber}`,
             roomNumber,
             type: selectedTier,
-            floor,
+            floor: nextInfo.floor,
             rate,
             description,
             status: "available",
@@ -417,11 +483,11 @@ export function renderAdminSettings(container, appState, helpers) {
           await helpers.logActivity?.(
             "Added Room",
             `Room ${roomNumber}`,
-            `Tier: ${selectedTier}, Rate: ${currSymbol}${rate.toLocaleString()}`
+            `Tier: ${selectedTier}, Floor: ${nextInfo.floor}, Rate: ${currSymbol}${rate.toLocaleString()}`
           );
 
           helpers.closeModal();
-          alert(`Added Room ${roomNumber} (${selectedTier}) at ${currSymbol}${rate.toLocaleString()}/night.`);
+          alert(`Added Room ${roomNumber} (${selectedTier}, Floor ${nextInfo.floor}) at ${currSymbol}${rate.toLocaleString()}/night.`);
         } catch (err) {
           console.error("Add room error:", err);
           errEl.textContent = "Failed to add room: " + (err?.message || err);
