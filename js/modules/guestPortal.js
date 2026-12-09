@@ -57,6 +57,14 @@ const ROOM_PREVIEWS = {
   }
 };
 
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function getRoomPreview(room) {
   if (!room) {
     return {
@@ -147,7 +155,7 @@ function fmtMoney(currency, val) {
 
 function parseDateMs(dateStr) {
   if (!dateStr) return NaN;
-  return new Date(`${dateStr}T00:00:00`).getTime();
+  return new Date(`${String(dateStr).trim()}T00:00:00`).getTime();
 }
 
 function computeStayNights(checkIn, checkOut) {
@@ -166,10 +174,14 @@ function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
   const reqEnd = parseDateMs(checkOut);
 
   return !bookings.some((b) => {
-    if (b.status !== "reserved" && b.status !== "checked_in") return false;
+    const status = String(b.status || "").toLowerCase();
+    if (status === "checked_out" || status === "cancelled" || status === "canceled") {
+      return false;
+    }
+
     const matchesRoom =
       (room.id && b.roomId === room.id) ||
-      (room.roomNumber && String(b.roomNumber) === String(room.roomNumber));
+      (room.roomNumber && String(b.roomNumber).trim() === String(room.roomNumber).trim());
     if (!matchesRoom) return false;
 
     const bStart = parseDateMs(b.checkIn);
@@ -181,7 +193,7 @@ function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
       !Number.isFinite(bStart) ||
       !Number.isFinite(bEnd)
     ) {
-      return room.status !== "available";
+      return true;
     }
 
     const effectiveReqEnd = reqEnd > reqStart ? reqEnd : reqStart + 86400000;
@@ -399,8 +411,8 @@ export function renderGuestPortal(container, state, helpers) {
   const taxRate = Number(settings[0]?.taxRate ?? 12);
   const hotelName = settings[0]?.hotelName || "Hotel MS";
 
-  const today = new Date().toISOString().split("T")[0];
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+  const today = getLocalDateStr(0);
+  const tomorrow = getLocalDateStr(1);
 
   const initialAvailableRooms = [...rooms]
     .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
@@ -652,10 +664,10 @@ export function renderGuestPortal(container, state, helpers) {
 
                         <div class="mt-3 space-y-1.5">
                           ${
-                            roomSubtotal > 0
+                            roomSub > 0
                               ? `<div class="flex justify-between text-xs text-slate-300">
                                   <span>Room Stay (${nights} night(s))</span>
-                                  <span class="font-mono">${fmtMoney(currency, roomSubtotal)}</span>
+                                  <span class="font-mono">${fmtMoney(currency, roomSub)}</span>
                                 </div>`
                               : ""
                           }
@@ -665,7 +677,8 @@ export function renderGuestPortal(container, state, helpers) {
                               <div class="flex justify-between text-xs text-slate-300">
                                 <span>${i.description}</span>
                                 <span class="font-mono">${currency}${Number(i.amount).toLocaleString()}</span>
-                              </div>`
+                              </div>
+                            `
                             )
                             .join("")}
                         </div>
@@ -758,9 +771,13 @@ export function renderGuestPortal(container, state, helpers) {
 
   function refreshAvailableRoomsForDates() {
     if (inInput?.value && outInput?.value && outInput.value <= inInput.value) {
-      const nextDay = new Date(parseDateMs(inInput.value) + 86400000).toISOString().split("T")[0];
-      if (Number.isFinite(parseDateMs(inInput.value))) {
-        outInput.value = nextDay;
+      const startMs = parseDateMs(inInput.value);
+      if (Number.isFinite(startMs)) {
+        const nextDay = new Date(startMs + 86400000);
+        const yyyy = nextDay.getFullYear();
+        const mm = String(nextDay.getMonth() + 1).padStart(2, "0");
+        const dd = String(nextDay.getDate()).padStart(2, "0");
+        outInput.value = `${yyyy}-${mm}-${dd}`;
       }
     }
 
@@ -885,6 +902,12 @@ export function renderGuestPortal(container, state, helpers) {
       downpaymentPaidAt: nowIso,
       status: "reserved"
     });
+
+    // Immediately add to local bookings list and refresh dropdown so the paid room is gone right away for those dates
+    if (createdBooking && !bookings.some((b) => b.id === createdBooking.id)) {
+      bookings.push(createdBooking);
+    }
+    refreshAvailableRoomsForDates();
 
     const paidCalc = calculateBillBreakdown({
       grossSubtotal: roomSubtotal,
