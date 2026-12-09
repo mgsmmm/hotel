@@ -20,7 +20,6 @@ function normalizePhMobile(raw = "") {
   return String(raw || "").replace(/[\s-]/g, "").trim();
 }
 
-// Maps each tier to its allowed floor(s) and room-number blocks (X01-X99)
 const TIER_FLOOR_RANGES = {
   "Standard Room": [
     { floor: 1, min: 101, max: 199 },
@@ -127,9 +126,7 @@ export function renderAdminSettings(container, appState, helpers) {
 
   container.innerHTML = `
     <div class="space-y-6 max-w-6xl">
-      <!-- TOP ROW: CREATE STAFF ACCOUNT + HOTEL & TAX SETTINGS -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- CREATE STAFF ACCOUNT (STAFF ROLES ONLY) -->
         <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
           <div class="mb-4">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Create Staff Account</h3>
@@ -192,7 +189,6 @@ export function renderAdminSettings(container, appState, helpers) {
           </form>
         </div>
 
-        <!-- HOTEL & TAX SETTINGS + DATA MANAGEMENT -->
         <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5">
           <div>
             <div class="mb-4">
@@ -237,7 +233,6 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
       </div>
 
-      <!-- ROOM CATEGORY RATES (ABOVE STAFF ACCOUNTS) -->
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
@@ -279,7 +274,6 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
       </div>
 
-      <!-- STAFF ACCOUNTS LIST (STAFF ONLY — GMAIL, 09XXXXXXXXX & RESET PASSWORD TO <ROLE><YEAR>) -->
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
@@ -340,7 +334,6 @@ export function renderAdminSettings(container, appState, helpers) {
     </div>
   `;
 
-  // Open + Rooms Pop-up Modal
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
     openAddRoomBtn.addEventListener("click", () => {
@@ -494,7 +487,6 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   }
 
-  // Update default password preview when selected staff role changes
   const roleSelect = container.querySelector("#new-staff-role");
   const passInput = container.querySelector("#new-staff-password");
   const passPreview = container.querySelector("#default-pass-preview");
@@ -506,7 +498,6 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   }
 
-  // Create Staff Account (staff roles only)
   const createForm = container.querySelector("#create-staff-form");
   if (createForm) {
     createForm.addEventListener("submit", async (e) => {
@@ -566,11 +557,14 @@ export function renderAdminSettings(container, appState, helpers) {
         `Role: ${ROLE_LABELS[role] || role}, Gmail: ${email}, Mobile: ${phone}`
       );
 
+      createForm.reset();
+      if (passPreview) passPreview.textContent = `front_desk${currentYear}`;
+      if (passInput) passInput.placeholder = `front_desk${currentYear}`;
+
       alert(`Staff account "${username}" created.\nGmail: ${email}\nMobile: ${phone}\nPassword: ${finalPlainPassword}`);
     });
   }
 
-  // Update Category Rates across matching rooms
   container.querySelectorAll("[data-apply-rate]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const catType = btn.dataset.applyRate;
@@ -605,7 +599,6 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   });
 
-  // Reset Password Only (sets password to <role><currentYear>)
   container.querySelectorAll("[data-reset-user-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const userId = btn.dataset.resetUserId;
@@ -641,7 +634,6 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   });
 
-  // Update Hotel & Tax Settings
   const settingsForm = container.querySelector("#hotel-settings-form");
   if (settingsForm) {
     settingsForm.addEventListener("submit", async (e) => {
@@ -666,7 +658,6 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   }
 
-  // Clear Operational Data
   const clearBtn = container.querySelector("#btn-clear-operational-data");
   if (clearBtn && helpers.resetAllData) {
     clearBtn.addEventListener("click", async () => {
