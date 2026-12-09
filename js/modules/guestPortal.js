@@ -288,7 +288,7 @@ export function renderGuestPortal(container, state, helpers) {
                   : initialAvailableRooms
                       .map(
                         (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} —${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
                       )
                       .join("")
               }
@@ -416,8 +416,9 @@ export function renderGuestPortal(container, state, helpers) {
                                   : ""
                               }
                             </div>
-                            <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone \vert{}\vert{} "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
-                            <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} →${b.checkOut} (${nights} night(s))</p>${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
+                            <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone || "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} → ${b.checkOut} (${nights} night(s))</p>
+                            ${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
                           </div>
                           <div class="text-right space-y-0.5">
                             ${
