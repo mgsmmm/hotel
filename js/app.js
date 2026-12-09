@@ -149,6 +149,17 @@ function evaluateGuestPassword(pw) {
   };
 }
 
+function clearSignupFields() {
+  const form = document.getElementById("signup-form");
+  if (form && typeof form.reset === "function") {
+    form.reset();
+  }
+  ["signup-name", "signup-phone", "signup-email", "signup-username", "signup-password"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+}
+
 function applyModuleSearchFilter() {
   const container = document.getElementById("module-container");
   const clearBtn = document.getElementById("module-search-clear");
@@ -486,8 +497,6 @@ window.doSignup = async function () {
     submitBtn.classList.add("opacity-60", "cursor-not-allowed");
   }
 
-  let signupSucceeded = false;
-
   try {
     const name = (document.getElementById("signup-name")?.value || "").trim();
     const phone = (document.getElementById("signup-phone")?.value || "").trim();
@@ -556,8 +565,18 @@ window.doSignup = async function () {
     };
 
     const created = await createRecord("staff_users", newGuest);
-    signupSucceeded = true;
-    enterAppShell(created);
+    if (created && !appState.staffUsers.some((u) => u.id === created.id || u.username === created.username)) {
+      appState.staffUsers.push(created);
+    }
+
+    clearSignupFields();
+
+    const loginUserEl = document.getElementById("login-username");
+    const loginPassEl = document.getElementById("login-password");
+    if (loginUserEl) loginUserEl.value = username;
+    if (loginPassEl) loginPassEl.value = "";
+
+    alert(`Guest account "${username}" created. Please sign in with your username and password.`);
   } catch (err) {
     console.error("Signup error:", err);
     const errorEl = document.getElementById("signup-error");
@@ -566,11 +585,7 @@ window.doSignup = async function () {
       errorEl.classList.remove("hidden");
     }
   } finally {
-    if (signupSucceeded) {
-      setTimeout(resetSignupButton, 10000);
-    } else {
-      resetSignupButton();
-    }
+    resetSignupButton();
   }
 };
 
