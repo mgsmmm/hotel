@@ -739,11 +739,23 @@ window.openGuestPasswordReset = function () {
         verificationChannel = "sms";
         const auth = getAuth();
 
-        if (!window.hotelRecaptchaVerifier) {
-          window.hotelRecaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-            size: "invisible"
-          });
+        if (window.hotelRecaptchaVerifier) {
+          try {
+            window.hotelRecaptchaVerifier.clear();
+          } catch {}
+          window.hotelRecaptchaVerifier = null;
         }
+
+        const oldContainer = document.getElementById("recaptcha-container");
+        if (oldContainer) {
+          const freshContainer = document.createElement("div");
+          freshContainer.id = "recaptcha-container";
+          oldContainer.replaceWith(freshContainer);
+        }
+
+        window.hotelRecaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+          size: "invisible"
+        });
 
         smsConfirmationResult = await signInWithPhoneNumber(
           auth,
