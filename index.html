@@ -90,6 +90,13 @@
           class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition cursor-pointer shadow-sm">
           Sign In
         </button>
+
+        <div class="text-center pt-1">
+          <button type="button" onclick="window.openGuestPasswordReset()"
+            class="text-xs text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+            Forgot password? (verify via gmail or +63)
+          </button>
+        </div>
       </form>
 
       <!-- GUEST SIGN UP FORM -->
@@ -102,13 +109,13 @@
 
         <div class="grid grid-cols-2 gap-2.5">
           <div>
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Contact Number</label>
-            <input id="signup-phone" type="tel" placeholder="0917-000-0000"
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">PH Mobile (+63)</label>
+            <input id="signup-phone" type="tel" placeholder="+639171234567"
               class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Email</label>
-            <input id="signup-email" type="email" placeholder="you@email.com"
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail Only</label>
+            <input id="signup-email" type="email" placeholder="you@gmail.com"
               class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
           </div>
         </div>
@@ -172,7 +179,11 @@
         <nav id="sidebar-nav" class="p-3 space-y-1"></nav>
       </div>
 
-      <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-panel shrink-0">
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-panel shrink-0 space-y-2">
+        <button type="button" onclick="window.openChangePasswordModal && window.openChangePasswordModal()"
+          class="w-full py-2 px-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
+          Change Password
+        </button>
         <button type="button" onclick="window.doLogout && window.doLogout()"
           class="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-300 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer">
           Sign Out
@@ -294,6 +305,6 @@
     });
   </script>
 
-  <script type="module" src="js/app.js?v=12"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>
