@@ -181,12 +181,35 @@
     </aside>
 
     <main class="flex-1 flex flex-col min-w-0 md:h-screen md:overflow-hidden">
-      <header class="h-16 px-6 bg-panel border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <header class="min-h-16 py-2.5 md:py-0 md:h-16 px-6 bg-panel border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h2 id="module-title" class="text-lg font-semibold text-slate-900 dark:text-white">Dashboard</h2>
           <p id="module-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Role-based workspace</p>
         </div>
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <!-- MODULE SEARCH BAR -->
+          <div class="relative flex items-center w-52 sm:w-64">
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              id="module-search-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Search module..."
+              aria-label="Search current module"
+              class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-obsidian border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 transition"
+            />
+            <button
+              type="button"
+              id="module-search-clear"
+              aria-label="Clear search"
+              class="hidden absolute right-2 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
           <div id="header-actions" class="flex items-center gap-2"></div>
           <!-- TOP-RIGHT THEME DROPDOWN IN DASHBOARD HEADER -->
           <div class="relative inline-block">
