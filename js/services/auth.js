@@ -9,7 +9,7 @@ export const DEFAULT_ACCOUNTS = [
     username: "mark123admin",
     phone: "",
     email: "",
-    password: "mercado0919",
+    password: "admin2026",
     role: ROLES.ADMIN,
     active: true
   }
