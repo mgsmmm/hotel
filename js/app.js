@@ -1,10 +1,4 @@
-import {
-  initDatabase,
-  subscribeCollection,
-  createRecord,
-  updateRecord,
-  deleteRecord
-} from "./services/db.js";
+import * as db from "./services/db.js";
 import { renderRoomGrid } from "./modules/roomGrid.js";
 import { renderReservations } from "./modules/reservations.js";
 import { renderBillingPos } from "./modules/billingPos.js";
@@ -46,6 +40,13 @@ const NAV_CONFIG = {
   ]
 };
 
+const DEFAULT_USERS = [
+  { id: "u-admin", username: "admin", password: "123", name: "Mark Admin", role: "admin", active: true },
+  { id: "u-fd", username: "frontdesk", password: "123", name: "Front Desk Officer", role: "front_desk", active: true },
+  { id: "u-hk", username: "housekeeping", password: "123", name: "Housekeeping Lead", role: "housekeeping", active: true },
+  { id: "u-guest", username: "guest", password: "123", name: "Sample Guest", phone: "0917-000-0000", email: "guest@email.com", role: "guest", active: true }
+];
+
 const appState = {
   user: null,
   activeModule: "roomGrid",
@@ -58,8 +59,6 @@ const appState = {
   staffUsers: [],
   settings: []
 };
-
-const unsubscribers = [];
 
 function getAllowedModules(role) {
   return NAV_CONFIG[role] || NAV_CONFIG.guest;
@@ -140,8 +139,8 @@ function renderActiveModule() {
     openModal,
     closeModal,
     logActivity: async (action, target, details = "") => {
-      if (!appState.user) return;
-      await createRecord("audit_logs", {
+      if (!appState.user || typeof db.createRecord !== "function") return;
+      await db.createRecord("audit_logs", {
         action,
         target,
         details,
@@ -181,7 +180,7 @@ function renderActiveModule() {
 
 function enterAppShell(user) {
   appState.user = user;
-  localStorage.setItem("hotelms_session_user", JSON.stringify(user));
+  localStorage.setItem("hotel_session_user", JSON.stringify(user));
 
   document.getElementById("login-view")?.classList.add("hidden");
   document.getElementById("app-shell")?.classList.remove("hidden");
@@ -197,6 +196,15 @@ function enterAppShell(user) {
     : allowed[0].id;
 
   navigateTo(initialModule);
+}
+
+function getAllCandidateUsers() {
+  const map = new Map();
+  DEFAULT_USERS.forEach((u) => map.set(u.username.toLowerCase(), u));
+  (appState.staffUsers || []).forEach((u) => {
+    if (u?.username) map.set(String(u.username).trim().toLowerCase(), u);
+  });
+  return Array.from(map.values());
 }
 
 window.doLogin = async function () {
@@ -217,11 +225,25 @@ window.doLogin = async function () {
     return;
   }
 
-  const matchedUser = appState.staffUsers.find(
-    (u) =>
-      String(u.username || "").trim().toLowerCase() === username &&
-      String(u.password || "") === password
-  );
+  // Support custom authenticateUser in db.js if present
+  if (typeof db.authenticateUser === "function") {
+    try {
+      const authUser = await db.authenticateUser(username, password);
+      if (authUser) {
+        enterAppShell(authUser);
+        return;
+      }
+    } catch (err) {
+      console.warn("db.authenticateUser fallback:", err);
+    }
+  }
+
+  const users = getAllCandidateUsers();
+  const matchedUser = users.find((u) => {
+    const uName = String(u.username || "").trim().toLowerCase();
+    const uPass = String(u.password ?? u.passwordHash ?? u.pass ?? "");
+    return uName === username && uPass === password;
+  });
 
   if (!matchedUser) {
     if (errorEl) {
@@ -231,7 +253,7 @@ window.doLogin = async function () {
     return;
   }
 
-  if (matchedUser.active === false) {
+  if (matchedUser.active === false || matchedUser.status === "disabled") {
     if (errorEl) {
       errorEl.textContent = "This account has been deactivated by an administrator.";
       errorEl.classList.remove("hidden");
@@ -260,7 +282,7 @@ window.doSignup = async function () {
     return;
   }
 
-  const exists = appState.staffUsers.some(
+  const exists = getAllCandidateUsers().some(
     (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
   );
   if (exists) {
@@ -282,13 +304,16 @@ window.doSignup = async function () {
     createdAt: new Date().toISOString()
   };
 
-  const created = await createRecord("staff_users", newGuest);
-  enterAppShell(created || newGuest);
+  let created = newGuest;
+  if (typeof db.createRecord === "function") {
+    created = (await db.createRecord("staff_users", newGuest)) || newGuest;
+  }
+  enterAppShell(created);
 };
 
 window.doLogout = function () {
   appState.user = null;
-  localStorage.removeItem("hotelms_session_user");
+  localStorage.removeItem("hotel_session_user");
 
   document.getElementById("app-shell")?.classList.add("hidden");
   document.getElementById("login-view")?.classList.remove("hidden");
@@ -305,10 +330,19 @@ async function bootstrap() {
     });
   }
 
-  const dbStatus = await initDatabase();
+  let dbStatus = null;
+  if (typeof db.initDatabase === "function") {
+    try {
+      dbStatus = await db.initDatabase();
+    } catch (err) {
+      console.error("Database init error:", err);
+    }
+  }
+
   const badge = document.getElementById("db-mode-badge");
   if (badge) {
-    badge.textContent = dbStatus?.mode === "firebase" ? "Firebase Live" : "Local Storage";
+    const mode = dbStatus?.mode || (typeof dbStatus === "string" ? dbStatus : "local");
+    badge.textContent = mode === "firebase" ? "Firebase Live" : "Local Ready";
   }
 
   const collections = [
@@ -321,42 +355,39 @@ async function bootstrap() {
     ["settings", "settings"]
   ];
 
-  collections.forEach(([colName, stateKey]) => {
-    const unsub = subscribeCollection(colName, (items) => {
-      appState[stateKey] = items;
+  if (typeof db.subscribeCollection === "function") {
+    collections.forEach(([colName, stateKey]) => {
+      db.subscribeCollection(colName, (items) => {
+        appState[stateKey] = Array.isArray(items) ? items : [];
 
-      if (stateKey === "staffUsers" && appState.user) {
-        const refreshed = items.find(
-          (u) => u.id === appState.user.id || u.username === appState.user.username
-        );
-        if (refreshed) {
-          appState.user = refreshed;
-          const nameEl = document.getElementById("current-user-name");
-          if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+        if (stateKey === "staffUsers" && appState.user) {
+          const refreshed = appState.staffUsers.find(
+            (u) => u.id === appState.user.id || u.username === appState.user.username
+          );
+          if (refreshed) {
+            appState.user = refreshed;
+            const nameEl = document.getElementById("current-user-name");
+            if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+          }
         }
-      }
 
-      if (appState.user) {
-        renderActiveModule();
-      }
+        if (appState.user) {
+          renderActiveModule();
+        }
+      });
     });
-    if (typeof unsub === "function") unsubscribers.push(unsub);
-  });
+  }
 
-  // Restore saved session if still valid
-  const savedRaw = localStorage.getItem("hotelms_session_user");
+  // Restore saved session if present
+  const savedRaw = localStorage.getItem("hotel_session_user");
   if (savedRaw) {
     try {
       const parsed = JSON.parse(savedRaw);
-      const validUser =
-        appState.staffUsers.find(
-          (u) => u.username === parsed.username && u.active !== false
-        ) || parsed;
-      if (validUser && validUser.username) {
-        enterAppShell(validUser);
+      if (parsed && parsed.username) {
+        enterAppShell(parsed);
       }
     } catch {
-      localStorage.removeItem("hotelms_session_user");
+      localStorage.removeItem("hotel_session_user");
     }
   }
 }
