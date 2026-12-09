@@ -61,6 +61,14 @@ export const PERMISSION_MATRIX = {
       markRoomState: [ROLES.ADMIN, ROLES.HOUSEKEEPING]
     }
   },
+  request: {
+    label: "Guest Requests",
+    subtitle: "Manage verified guest service requests & add-ons",
+    allowedRoles: [ROLES.ADMIN, ROLES.FRONT_DESK, ROLES.HOUSEKEEPING],
+    actions: {
+      manageRequests: [ROLES.ADMIN, ROLES.FRONT_DESK, ROLES.HOUSEKEEPING]
+    }
+  },
   reports: {
     label: "Reports & Revenue Logs",
     subtitle: "Financial audit & shift collections",
