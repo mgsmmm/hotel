@@ -62,13 +62,22 @@ const appState = {
   settings: []
 };
 
+async function sha256Hex(text) {
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return "";
+  }
+}
+
 function showLoginError(msg) {
   const errorEl = document.getElementById("login-error");
   if (errorEl) {
     errorEl.textContent = msg;
     errorEl.classList.remove("hidden");
-  } else {
-    alert(msg);
   }
 }
 
@@ -142,12 +151,20 @@ function navigateTo(moduleId, params = {}) {
   renderActiveModule();
 }
 
+function getMergedUsers() {
+  const map = new Map();
+  FALLBACK_USERS.forEach((u) => map.set(u.username.toLowerCase(), u));
+  [...(appState.users || []), ...(appState.staffUsers || [])].forEach((u) => {
+    if (u?.username) map.set(String(u.username).trim().toLowerCase(), u);
+  });
+  return Array.from(map.values());
+}
+
 function renderActiveModule() {
   const container = document.getElementById("module-container");
   if (!container || !appState.user) return;
 
-  // Keep staffUsers and users synced for modules expecting either key
-  const mergedUsers = getAllCandidateUsers();
+  const mergedUsers = getMergedUsers();
   const stateView = {
     ...appState,
     staffUsers: appState.staffUsers.length ? appState.staffUsers : mergedUsers,
@@ -218,15 +235,6 @@ function enterAppShell(user) {
   navigateTo(initialModule);
 }
 
-function getAllCandidateUsers() {
-  const map = new Map();
-  FALLBACK_USERS.forEach((u) => map.set(u.username.toLowerCase(), u));
-  [...(appState.users || []), ...(appState.staffUsers || [])].forEach((u) => {
-    if (u?.username) map.set(String(u.username).trim().toLowerCase(), u);
-  });
-  return Array.from(map.values());
-}
-
 window.doLogin = async function () {
   try {
     const username = (document.getElementById("login-username")?.value || "").trim().toLowerCase();
@@ -238,6 +246,7 @@ window.doLogin = async function () {
       return;
     }
 
+    // 1. Try db.authenticateUser if provided
     if (typeof db.authenticateUser === "function") {
       try {
         const authUser = await db.authenticateUser(username, password);
@@ -246,15 +255,23 @@ window.doLogin = async function () {
           return;
         }
       } catch (err) {
-        console.warn("authenticateUser check skipped:", err);
+        console.warn("authenticateUser skipped:", err);
       }
     }
 
-    const users = getAllCandidateUsers();
-    const matchedUser = users.find((u) => {
-      const uName = String(u.username || "").trim().toLowerCase();
-      const uPass = String(u.password ?? u.passwordHash ?? u.pass ?? "");
-      return uName === username && uPass === password;
+    // 2. Check all database users + fallback users (supports plain text OR SHA-256 hash)
+    const hashedInput = await sha256Hex(password);
+    const allRecords = [
+      ...(appState.users || []),
+      ...(appState.staffUsers || []),
+      ...FALLBACK_USERS
+    ];
+
+    const matchedUser = allRecords.find((u) => {
+      const uName = String(u?.username || "").trim().toLowerCase();
+      if (uName !== username) return false;
+      const stored = String(u.password ?? u.passwordHash ?? u.pass ?? u.hash ?? "");
+      return stored === password || (hashedInput && stored === hashedInput);
     });
 
     if (!matchedUser) {
@@ -293,7 +310,7 @@ window.doSignup = async function () {
       return;
     }
 
-    const exists = getAllCandidateUsers().some(
+    const exists = getMergedUsers().some(
       (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
     );
     if (exists) {
