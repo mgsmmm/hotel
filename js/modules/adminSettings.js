@@ -1,472 +1,368 @@
-import { createRecord, updateRecord, deleteRecord, hashPassword } from "../services/db.js";
-
-const ROLE_LABELS = {
-  admin: "Administrator",
-  front_desk: "Front Desk Staff",
-  housekeeping: "Housekeeping Staff",
-  guest: "Hotel Guest"
-};
-
-let userSearch = "";
-let roomSearch = "";
-let roomTierFilter = "ALL";
+import { createRecord, updateRecord, deleteRecord } from "../services/db.js";
 
 export function renderAdminSettings(container, state, helpers) {
-  const { rooms, staffUsers, settings } = state;
-  const cfg = settings[0] || { id: "general", taxRate: 12, currency: "₱", hotelName: "GrandStay Hotel" };
+  const { rooms, staffUsers, settings, user } = state;
+  const activeSetting = settings[0] || { id: null, hotelName: "Hotel MS", currency: "₱", taxRate: 12 };
+  const currency = activeSetting.currency || "₱";
 
-  const filteredUsers = [...staffUsers].filter((u) =>
-    userSearch
-      ? (u.name || "").toLowerCase().includes(userSearch.toLowerCase()) ||
-        (u.username || "").toLowerCase().includes(userSearch.toLowerCase()) ||
-        (ROLE_LABELS[u.role] || u.role || "").toLowerCase().includes(userSearch.toLowerCase())
-      : true
+  const sortedRooms = [...rooms].sort((a, b) =>
+    String(a.roomNumber).localeCompare(String(b.roomNumber), undefined, { numeric: true })
   );
 
-  const filteredRooms = [...rooms]
-    .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber))
-    .filter((r) => (roomTierFilter === "ALL" ? true : r.type === roomTierFilter))
-    .filter((r) =>
-      roomSearch
-        ? r.roomNumber.toLowerCase().includes(roomSearch.toLowerCase()) ||
-          (r.type || "").toLowerCase().includes(roomSearch.toLowerCase()) ||
-          (r.subTier || "").toLowerCase().includes(roomSearch.toLowerCase())
-        : true
-    );
-
-  const tierOptions = [
-    "Standard Room",
-    "Superior Room",
-    "Deluxe Room",
-    "Executive / Club Room",
-    "Family Room",
-    "Junior Suite / Studio",
-    "Suite"
-  ];
-
   container.innerHTML = `
-    <div class="h-full min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- LEFT COLUMN: INDEPENDENTLY SCROLLABLE STAFF & GUEST ACCOUNTS -->
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col min-h-[460px] lg:h-full lg:min-h-0">
-        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+    <div class="space-y-6">
+      <!-- Hotel & Tax Settings -->
+      <div class="bg-panel border border-slate-800 rounded-2xl p-6">
+        <h3 class="text-base font-bold text-white mb-1">Hotel & Tax Configuration</h3>
+        <p class="text-xs text-slate-400 mb-4">Configure currency symbol and VAT / service tax applied at billing</p>
+
+        <form id="settings-form" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
-            <h3 class="text-base font-bold text-white">Staff & Guest Accounts</h3>
-            <p class="text-[11px] text-slate-400">Manage usernames, passwords, and roles (${staffUsers.length} total)</p>
+            <label class="block text-xs text-slate-400 mb-1">Hotel Name</label>
+            <input id="set-hotel-name" value="${activeSetting.hotelName || "Hotel MS"}" required
+              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
           </div>
-          <button type="button" id="open-add-user-btn"
-            class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer shrink-0">
-            + Add User
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Currency Symbol</label>
+            <input id="set-currency" value="${currency}" required
+              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Tax / VAT Rate (%)</label>
+            <input id="set-tax" type="number" min="0" max="50" step="0.1" value="${activeSetting.taxRate ?? 12}" required
+              class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+          </div>
+          <button type="submit"
+            class="py-2.5 px-4 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">
+            Save Settings
+          </button>
+        </form>
+      </div>
+
+      <!-- Room Rates & Inventory -->
+      <div class="bg-panel border border-slate-800 rounded-2xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white">Room Inventory & Nightly Rates</h3>
+            <p class="text-xs text-slate-400">Update nightly rates or add new rooms</p>
+          </div>
+          <button id="add-room-btn" type="button"
+            class="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer">
+            + Add Room
           </button>
         </div>
 
-        <div class="py-3 shrink-0">
-          <input id="admin-user-search" type="text" value="${userSearch}" placeholder="Search name, username, or role..."
-            class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-        </div>
-
-        <!-- Independent Scrollable User List -->
-        <div class="flex-1 min-h-0 overflow-y-auto pr-1.5 space-y-2 rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
-          ${
-            filteredUsers.length === 0
-              ? `<p class="text-center text-xs text-slate-500 py-8">No matching accounts found.</p>`
-              : filteredUsers
-                  .map(
-                    (u) => `
-                      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-panel border border-slate-800 hover:border-slate-700 transition text-xs">
-                        <div class="min-w-0">
-                          <div class="flex items-center gap-2">
-                            <p class="font-semibold text-white truncate">${u.name}</p>
-                            <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-medium shrink-0">
-                              ${ROLE_LABELS[u.role] || u.role}
-                            </span>
-                          </div>
-                          <p class="text-slate-400 mt-0.5 truncate">
-                            Username: <span class="font-mono text-slate-300">${u.username}</span>${u.phone ? ` • ${u.phone}` : ""}
-                          </p>
-                        </div>
-
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button type="button" data-edit-user="${u.id}"
-                            class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-medium text-[11px] cursor-pointer">
-                            Edit
-                          </button>
-                          <button type="button" data-del-user="${u.id}"
-                            class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-medium text-[11px] cursor-pointer">
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                    `
-                  )
-                  .join("")
-          }
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="pb-2.5">Room #</th>
+                <th class="pb-2.5">Category / Type</th>
+                <th class="pb-2.5">Floor</th>
+                <th class="pb-2.5">Status</th>
+                <th class="pb-2.5">Nightly Rate (${currency})</th>
+                <th class="pb-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${sortedRooms
+                .map(
+                  (r) => `
+                  <tr>
+                    <td class="py-2.5 font-bold text-white">Room ${r.roomNumber}</td>
+                    <td class="py-2.5 text-slate-300">${r.type || "Standard"}</td>
+                    <td class="py-2.5 text-slate-400">${r.floor || 1}</td>
+                    <td class="py-2.5 uppercase text-[11px] font-semibold text-sky-400">${r.status}</td>
+                    <td class="py-2.5">
+                      <input type="number" min="1" value="${r.rate || 1500}" data-rate-input="${r.id}"
+                        class="w-28 px-2.5 py-1 rounded bg-obsidian border border-slate-700 text-xs text-white" />
+                    </td>
+                    <td class="py-2.5 text-right space-x-2">
+                      <button type="button" data-save-rate="${r.id}"
+                        class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 text-[11px] font-medium cursor-pointer">
+                        Save
+                      </button>
+                      <button type="button" data-del-room="${r.id}"
+                        class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 text-[11px] font-medium cursor-pointer">
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                `
+                )
+                .join("")}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <!-- RIGHT COLUMN: INDEPENDENTLY SCROLLABLE ROOM RATES & TAX -->
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col min-h-[460px] lg:h-full lg:min-h-0">
-        <div class="pb-3 border-b border-slate-800 shrink-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="text-base font-bold text-white">Room Rates & Tax</h3>
-              <p class="text-[11px] text-slate-400">Edit room nightly rates and VAT/tax percentage</p>
-            </div>
-            <form id="tax-form" class="flex items-center gap-1.5">
-              <label class="text-xs text-slate-400">Tax %:</label>
-              <input id="cfg-tax" type="number" min="0" max="100" step="0.5" value="${cfg.taxRate}"
-                class="w-16 px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white text-center" />
-              <button type="submit"
-                class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer">
-                Save Tax
-              </button>
-            </form>
+      <!-- User Accounts & Role Management -->
+      <div class="bg-panel border border-slate-800 rounded-2xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-white">Staff & Guest Accounts</h3>
+            <p class="text-xs text-slate-400">Manage administrator, front desk, housekeeping, and guest accounts</p>
           </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <select id="admin-room-tier" class="px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
-              <option value="ALL" ${roomTierFilter === "ALL" ? "selected" : ""}>All Room Tiers (${rooms.length})</option>
-              ${tierOptions
-                .map((t) => `<option value="${t}" ${roomTierFilter === t ? "selected" : ""}>${t}</option>`)
-                .join("")}
-            </select>
-            <input id="admin-room-search" type="text" value="${roomSearch}" placeholder="Search room #..."
-              class="px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-          </div>
+          <button id="add-user-btn" type="button"
+            class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">
+            + Create Staff / Admin User
+          </button>
         </div>
 
-        <!-- Independent Scrollable Room Rates List -->
-        <div class="flex-1 min-h-0 overflow-y-auto pr-1.5 mt-3 space-y-2 rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
-          ${
-            filteredRooms.length === 0
-              ? `<p class="text-center text-xs text-slate-500 py-8">No rooms match your search.</p>`
-              : filteredRooms
-                  .map(
-                    (r) => `
-                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-panel border border-slate-800 hover:border-slate-700 transition text-xs">
-                      <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                          <span class="text-white font-bold">Room ${r.roomNumber}</span>
-                          <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                            ${r.subTier || r.type}
-                          </span>
-                        </div>
-                        <p class="text-sky-400 font-semibold mt-1">
-                          ${cfg.currency}${Number(r.rate).toLocaleString()} <span class="text-slate-400 font-normal">/ night</span>
-                        </p>
-                      </div>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="pb-2.5">Name</th>
+                <th class="pb-2.5">Username</th>
+                <th class="pb-2.5">Role</th>
+                <th class="pb-2.5">Status</th>
+                <th class="pb-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${staffUsers
+                .map(
+                  (u) => `
+                  <tr>
+                    <td class="py-2.5 font-semibold text-white">${u.name || u.username}</td>
+                    <td class="py-2.5 font-mono text-slate-300">${u.username}</td>
+                    <td class="py-2.5 uppercase text-[11px] font-semibold text-sky-400">${u.role}</td>
+                    <td class="py-2.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        u.active === false
+                          ? "bg-rose-500/15 text-rose-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                      }">
+                        ${u.active === false ? "Disabled" : "Active"}
+                      </span>
+                    </td>
+                    <td class="py-2.5 text-right space-x-2">
+                      ${
+                        u.id && u.username !== user.username
+                          ? `
+                            <button type="button" data-toggle-user="${u.id}" data-active="${u.active !== false}"
+                              class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 hover:bg-slate-700 text-[11px] cursor-pointer">
+                              ${u.active === false ? "Enable" : "Disable"}
+                            </button>
+                            <button type="button" data-del-user="${u.id}"
+                              class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 text-[11px] cursor-pointer">
+                              Remove
+                            </button>
+                          `
+                          : `<span class="text-[11px] text-slate-500">Current / Built-in</span>`
+                      }
+                    </td>
+                  </tr>
+                `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-                      <button type="button" data-edit-rate="${r.id}"
-                        class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-medium text-[11px] cursor-pointer shrink-0">
-                        Edit Rate
-                      </button>
-                    </div>
-                  `
-                  )
-                  .join("")
-          }
+      <!-- CLEAR & RESET DATA SECTION (BELOW ADMIN PANEL) -->
+      <div class="bg-panel border border-rose-500/30 rounded-2xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider font-bold text-rose-400">Danger Zone</span>
+            <h3 class="text-base font-bold text-white mt-0.5">Clear & Reset System Data</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Wipe test bookings, payments, folio charges, and audit logs, or perform a full factory reset including all custom accounts.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="btn-clear-transactions" type="button"
+              class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-xs transition cursor-pointer">
+              Clear Bookings, Payments & Logs
+            </button>
+
+            <button id="btn-reset-all-data" type="button"
+              class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs shadow-lg shadow-rose-600/20 transition cursor-pointer">
+              Reset All Data & Accounts
+            </button>
+          </div>
         </div>
       </div>
     </div>
   `;
 
-  // Search & Filter Listeners
-  const userSearchInput = document.getElementById("admin-user-search");
-  if (userSearchInput) {
-    userSearchInput.oninput = (e) => {
-      userSearch = e.target.value;
-      renderAdminSettings(container, state, helpers);
-      const el = document.getElementById("admin-user-search");
-      if (el) {
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }
-    };
-  }
-
-  const roomSearchInput = document.getElementById("admin-room-search");
-  if (roomSearchInput) {
-    roomSearchInput.oninput = (e) => {
-      roomSearch = e.target.value;
-      renderAdminSettings(container, state, helpers);
-      const el = document.getElementById("admin-room-search");
-      if (el) {
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }
-    };
-  }
-
-  const roomTierSelect = document.getElementById("admin-room-tier");
-  if (roomTierSelect) {
-    roomTierSelect.onchange = (e) => {
-      roomTierFilter = e.target.value;
-      renderAdminSettings(container, state, helpers);
-    };
-  }
-
-  // Update Tax Rate
-  document.getElementById("tax-form").onsubmit = async (e) => {
+  // Save Settings
+  document.getElementById("settings-form").onsubmit = async (e) => {
     e.preventDefault();
-    const nextTax = Number(document.getElementById("cfg-tax").value);
-    if (!confirm(`Confirm updating tax rate to ${nextTax}%?`)) return;
-    await updateRecord("settings", cfg.id, { taxRate: nextTax });
-    alert(`Tax rate updated to ${nextTax}%.`);
+    const payload = {
+      hotelName: document.getElementById("set-hotel-name").value.trim(),
+      currency: document.getElementById("set-currency").value.trim(),
+      taxRate: Number(document.getElementById("set-tax").value)
+    };
+    if (activeSetting.id) {
+      await updateRecord("settings", activeSetting.id, payload);
+    } else {
+      await createRecord("settings", payload);
+    }
+    if (helpers.logActivity) {
+      await helpers.logActivity("Updated Hotel Settings", payload.hotelName, `Tax: ${payload.taxRate}%, Currency: ${payload.currency}`);
+    }
+    alert("Hotel settings saved.");
   };
 
-  // Add New User Modal
-  document.getElementById("open-add-user-btn").onclick = () => {
+  // Save Room Rate
+  container.querySelectorAll("[data-save-rate]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.saveRate;
+      const input = container.querySelector(`[data-rate-input="${id}"]`);
+      const rate = Number(input?.value || 0);
+      const room = rooms.find((r) => r.id === id);
+      await updateRecord("rooms", id, { rate });
+      if (helpers.logActivity && room) {
+        await helpers.logActivity("Updated Room Rate", `Room ${room.roomNumber}`, `New Rate: ${currency}${rate}`);
+      }
+      btn.textContent = "Saved!";
+      setTimeout(() => (btn.textContent = "Save"), 1200);
+    };
+  });
+
+  // Delete Room
+  container.querySelectorAll("[data-del-room]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm("Delete this room?")) return;
+      await deleteRecord("rooms", btn.dataset.delRoom);
+    };
+  });
+
+  // Add Room Modal
+  document.getElementById("add-room-btn").onclick = () => {
     helpers.openModal(`
-      <h3 class="text-lg font-bold text-white mb-1">Add New Account</h3>
-      <p class="text-xs text-slate-400 mb-4">Create a Staff, Housekeeping, Admin, or Guest login</p>
-      <form id="modal-add-user" class="space-y-3.5">
+      <h3 class="text-base font-bold text-white mb-4">Add New Room</h3>
+      <form id="new-room-form" class="space-y-3 text-xs">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Full Name</label>
-          <input id="au-name" required placeholder="Juan Dela Cruz" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+          <label class="block text-slate-400 mb-1">Room Number</label>
+          <input id="nr-num" required placeholder="e.g. 305" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Room Type</label>
+          <select id="nr-type" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white">
+            <option value="Standard">Standard</option>
+            <option value="Deluxe">Deluxe</option>
+            <option value="Suite">Suite</option>
+            <option value="Family">Family</option>
+          </select>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Username</label>
-            <input id="au-user" required placeholder="juan123staff" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            <label class="block text-slate-400 mb-1">Floor</label>
+            <input id="nr-floor" type="number" min="1" value="1" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Password</label>
-            <div class="relative">
-              <input id="au-pass" type="password" required placeholder="Enter password"
-                class="w-full pl-3 pr-14 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
-              <button type="button" onclick="window.togglePassField && window.togglePassField('au-pass', this)"
-                class="absolute inset-y-0 right-1.5 my-auto h-6 px-2 rounded bg-slate-800 text-[10px] text-slate-300 cursor-pointer">
-                Show
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Role</label>
-            <select id="au-role" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
-              <option value="front_desk">Front Desk Staff</option>
-              <option value="housekeeping">Housekeeping Staff</option>
-              <option value="admin">Administrator</option>
-              <option value="guest">Hotel Guest</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Contact Phone (Optional)</label>
-            <input id="au-phone" placeholder="0917-000-0000" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            <label class="block text-slate-400 mb-1">Nightly Rate (${currency})</label>
+            <input id="nr-rate" type="number" min="1" value="2000" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" id="cancel-user-modal" class="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Create Account</button>
+          <button type="button" id="nr-cancel" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold cursor-pointer">Create Room</button>
         </div>
       </form>
     `);
-
-    document.getElementById("cancel-user-modal").onclick = () => helpers.closeModal();
-    document.getElementById("modal-add-user").onsubmit = async (e) => {
+    document.getElementById("nr-cancel").onclick = helpers.closeModal;
+    document.getElementById("new-room-form").onsubmit = async (e) => {
       e.preventDefault();
-      const name = document.getElementById("au-name").value.trim();
-      const username = document.getElementById("au-user").value.trim().toLowerCase();
-      const rawPass = document.getElementById("au-pass").value.trim();
-      const role = document.getElementById("au-role").value;
-      const phone = document.getElementById("au-phone").value.trim();
-
-      if (!confirm(`Confirm creating ${ROLE_LABELS[role] || role} account for "${name}" (${username})?`)) {
-        return;
+      const roomNumber = document.getElementById("nr-num").value.trim();
+      const type = document.getElementById("nr-type").value;
+      const floor = Number(document.getElementById("nr-floor").value);
+      const rate = Number(document.getElementById("nr-rate").value);
+      await createRecord("rooms", { roomNumber, type, floor, rate, status: "available", rush: false });
+      if (helpers.logActivity) {
+        await helpers.logActivity("Added Room", `Room ${roomNumber}`, `${type} — ${currency}${rate}/night`);
       }
-
-      const hashedPassword = await hashPassword(rawPass);
-      await createRecord("staff_users", {
-        name,
-        username,
-        password: hashedPassword,
-        role,
-        phone
-      });
       helpers.closeModal();
-      alert(`Account "${name}" created.`);
     };
   };
 
-  // Edit Existing User Modal (Two-Step Confirmation + Password Hashing)
-  container.querySelectorAll("[data-edit-user]").forEach((btn) => {
-    btn.onclick = () => {
-      const target = staffUsers.find((u) => u.id === btn.dataset.editUser);
-      if (!target) return;
-
-      helpers.openModal(`
-        <h3 class="text-lg font-bold text-white mb-1">Edit Account — ${target.name}</h3>
-        <p class="text-xs text-slate-400 mb-4">Leave New Password blank to keep the existing password</p>
-        <form id="modal-edit-user" class="space-y-3.5">
+  // Add User Modal
+  document.getElementById("add-user-btn").onclick = () => {
+    helpers.openModal(`
+      <h3 class="text-base font-bold text-white mb-4">Create Staff / Admin Account</h3>
+      <form id="new-user-form" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Full Name</label>
+          <input id="nu-name" required placeholder="e.g. Maria Santos" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Full Name</label>
-            <input id="eu-name" required value="${target.name || ""}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            <label class="block text-slate-400 mb-1">Username</label>
+            <input id="nu-user" required placeholder="maria_fd" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Username</label>
-              <input id="eu-user" required value="${target.username || ""}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">New Password (Optional)</label>
-              <div class="relative">
-                <input id="eu-pass" type="password" placeholder="Leave blank to keep current"
-                  class="w-full pl-3 pr-14 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
-                <button type="button" onclick="window.togglePassField && window.togglePassField('eu-pass', this)"
-                  class="absolute inset-y-0 right-1.5 my-auto h-6 px-2 rounded bg-slate-800 text-[10px] text-slate-300 cursor-pointer">
-                  Show
-                </button>
-              </div>
-            </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Password</label>
+            <input id="nu-pass" required placeholder="Password" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Role</label>
-              <select id="eu-role" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
-                <option value="admin" ${target.role === "admin" ? "selected" : ""}>Administrator</option>
-                <option value="front_desk" ${target.role === "front_desk" ? "selected" : ""}>Front Desk Staff</option>
-                <option value="housekeeping" ${target.role === "housekeeping" ? "selected" : ""}>Housekeeping Staff</option>
-                <option value="guest" ${target.role === "guest" ? "selected" : ""}>Hotel Guest</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Contact Phone</label>
-              <input id="eu-phone" value="${target.phone || ""}" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
-            </div>
-          </div>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Role</label>
+          <select id="nu-role" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-white">
+            <option value="front_desk">Front Desk Staff</option>
+            <option value="housekeeping">Housekeeping Staff</option>
+            <option value="admin">Administrator</option>
+            <option value="guest">Hotel Guest</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="nu-cancel" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold cursor-pointer">Create Account</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("nu-cancel").onclick = helpers.closeModal;
+    document.getElementById("new-user-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("nu-name").value.trim();
+      const username = document.getElementById("nu-user").value.trim();
+      const password = document.getElementById("nu-pass").value.trim();
+      const role = document.getElementById("nu-role").value;
+      await createRecord("staff_users", { name, username, password, role, active: true, createdAt: new Date().toISOString() });
+      if (helpers.logActivity) {
+        await helpers.logActivity("Created User Account", `${name} (${username})`, `Role: ${role}`);
+      }
+      helpers.closeModal();
+    };
+  };
 
-          <!-- Built-in Confirmation Box -->
-          <div id="edit-user-confirm-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
-            <p class="font-semibold text-amber-300">Confirm Account Changes?</p>
-            <p id="edit-user-confirm-summary" class="text-slate-300 leading-relaxed"></p>
-            <div class="flex justify-end gap-2 pt-1">
-              <button type="button" id="back-edit-user" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 cursor-pointer">Go Back</button>
-              <button type="button" id="confirm-save-user" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold cursor-pointer">Yes, Save Changes</button>
-            </div>
-          </div>
-
-          <div id="edit-user-actions" class="flex justify-end gap-2 pt-2">
-            <button type="button" id="cancel-edit-user" class="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-            <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Review & Save</button>
-          </div>
-        </form>
-      `);
-
-      document.getElementById("cancel-edit-user").onclick = () => helpers.closeModal();
-
-      // Step 1: Show Confirmation Summary
-      document.getElementById("modal-edit-user").onsubmit = (e) => {
-        e.preventDefault();
-        const nextName = document.getElementById("eu-name").value.trim();
-        const nextUser = document.getElementById("eu-user").value.trim().toLowerCase();
-        const nextPass = document.getElementById("eu-pass").value.trim();
-        const nextRole = document.getElementById("eu-role").value;
-
-        document.getElementById("edit-user-confirm-summary").innerHTML = `
-          Name: <strong>${nextName}</strong><br/>
-          Username: <strong class="font-mono">${nextUser}</strong><br/>
-          Role: <strong>${ROLE_LABELS[nextRole] || nextRole}</strong><br/>
-          Password: <strong>${nextPass ? "Will be updated" : "Unchanged"}</strong>
-        `;
-        document.getElementById("edit-user-actions").classList.add("hidden");
-        document.getElementById("edit-user-confirm-box").classList.remove("hidden");
-      };
-
-      document.getElementById("back-edit-user").onclick = () => {
-        document.getElementById("edit-user-confirm-box").classList.add("hidden");
-        document.getElementById("edit-user-actions").classList.remove("hidden");
-      };
-
-      // Step 2: Commit Changes After Confirmation
-      document.getElementById("confirm-save-user").onclick = async () => {
-        const nextName = document.getElementById("eu-name").value.trim();
-        const nextUser = document.getElementById("eu-user").value.trim().toLowerCase();
-        const rawPass = document.getElementById("eu-pass").value.trim();
-        const nextRole = document.getElementById("eu-role").value;
-        const nextPhone = document.getElementById("eu-phone").value.trim();
-
-        const patch = {
-          name: nextName,
-          username: nextUser,
-          role: nextRole,
-          phone: nextPhone
-        };
-
-        if (rawPass) {
-          patch.password = await hashPassword(rawPass);
-        }
-
-        await updateRecord("staff_users", target.id, patch);
-        helpers.closeModal();
-        alert(`Saved changes for "${nextName}".`);
-      };
+  // Toggle / Delete User
+  container.querySelectorAll("[data-toggle-user]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.toggleUser;
+      const currentlyActive = btn.dataset.active === "true";
+      await updateRecord("staff_users", id, { active: !currentlyActive });
     };
   });
 
-  // Delete User Account
   container.querySelectorAll("[data-del-user]").forEach((btn) => {
     btn.onclick = async () => {
-      const target = staffUsers.find((u) => u.id === btn.dataset.delUser);
-      if (!target) return;
-      if (target.id === state.user?.id) {
-        alert("You cannot delete the account you are currently logged into.");
-        return;
-      }
-      if (confirm(`Delete account "${target.name}" (${target.username})?`)) {
-        await deleteRecord("staff_users", target.id);
-      }
+      if (!confirm("Remove this user account?")) return;
+      await deleteRecord("staff_users", btn.dataset.delUser);
     };
   });
 
-  // Edit Room Nightly Rate Only
-  container.querySelectorAll("[data-edit-rate]").forEach((btn) => {
-    btn.onclick = () => {
-      const room = rooms.find((r) => r.id === btn.dataset.editRate);
-      if (!room) return;
-      const tierLabel = room.subTier || room.type;
-      const sameTierCount = rooms.filter((r) => (r.subTier || r.type) === tierLabel).length;
+  // Clear Bookings, Payments & Logs Only
+  document.getElementById("btn-clear-transactions").onclick = async () => {
+    if (!confirm("Clear all bookings, payments, folio items, and activity logs? All rooms will be reset to Available.")) {
+      return;
+    }
+    if (helpers.resetAllData) {
+      await helpers.resetAllData({ includeAccounts: false });
+    }
+  };
 
-      helpers.openModal(`
-        <h3 class="text-lg font-bold text-white mb-1">Edit Rate — Room ${room.roomNumber}</h3>
-        <p class="text-xs text-slate-400 mb-4">${tierLabel} • Current Rate: ${cfg.currency}${Number(room.rate).toLocaleString()} / night</p>
-        <form id="modal-edit-rate" class="space-y-4">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">New Nightly Rate (${cfg.currency})</label>
-            <input id="er-rate" type="number" min="1" step="1" required value="${room.rate}"
-              class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
-          </div>
-
-          ${
-            sameTierCount > 1
-              ? `<label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-                  <input id="er-apply-tier" type="checkbox" class="rounded border-slate-600 bg-obsidian text-sky-500" />
-                  <span>Apply this rate to all <strong>${sameTierCount}</strong> ${tierLabel} rooms</span>
-                </label>`
-              : ""
-          }
-
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" id="cancel-edit-rate" class="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-            <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Save Rate</button>
-          </div>
-        </form>
-      `);
-
-      document.getElementById("cancel-edit-rate").onclick = () => helpers.closeModal();
-      document.getElementById("modal-edit-rate").onsubmit = async (e) => {
-        e.preventDefault();
-        const newRate = Number(document.getElementById("er-rate").value);
-        const applyAll = document.getElementById("er-apply-tier")?.checked;
-
-        if (applyAll) {
-          const targets = rooms.filter((r) => (r.subTier || r.type) === tierLabel);
-          await Promise.all(targets.map((r) => updateRecord("rooms", r.id, { rate: newRate })));
-        } else {
-          await updateRecord("rooms", room.id, { rate: newRate });
-        }
-
-        helpers.closeModal();
-      };
-    };
-  });
+  // Reset All Data & Accounts
+  document.getElementById("btn-reset-all-data").onclick = async () => {
+    if (!confirm("WARNING: This will delete ALL bookings, payments, logs, AND custom staff/guest accounts, then sign you out. Continue?")) {
+      return;
+    }
+    if (helpers.resetAllData) {
+      await helpers.resetAllData({ includeAccounts: true });
+    }
+  };
 }
