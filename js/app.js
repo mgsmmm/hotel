@@ -21,9 +21,10 @@ import { renderRequests } from "./modules/request.js";
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
 
+// Leave deviceId empty ("") to use your default enabled TextBee device automatically
 const TEXTBEE_CONFIG = {
   apiKey: "txb_x3quJDVDlTyNwLAcjiPwKsXD59lAUwFk",
-  deviceId: "6b196cd04283e708f73f2c40"
+  deviceId: ""
 };
 
 // Paste your free EmailJS keys from emailjs.com for live Gmail 6-digit PIN delivery
@@ -96,11 +97,28 @@ const appState = {
   settings: []
 };
 
+// Strictly requires an 11-digit 09XXXXXXXXX number (or equivalent 639XXXXXXXXX)
+function parseStrict11DigitPhPhone(raw) {
+  const cleaned = String(raw || "").trim();
+  if (/^09\d{9}$/.test(cleaned)) {
+    return {
+      local11: cleaned,
+      intl13: `+63${cleaned.slice(1)}`
+    };
+  }
+  const digits = cleaned.replace(/\D/g, "");
+  if (/^639\d{9}$/.test(digits)) {
+    return {
+      local11: `0${digits.slice(2)}`,
+      intl13: `+${digits}`
+    };
+  }
+  return null;
+}
+
 function normalizePhPhone(raw) {
-  const digits = String(raw || "").replace(/\D/g, "");
-  if (digits.startsWith("639") && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith("09") && digits.length === 11) return `+63${digits.slice(1)}`;
-  return "";
+  const parsed = parseStrict11DigitPhPhone(raw);
+  return parsed ? parsed.intl13 : "";
 }
 
 function isValidGmail(email) {
@@ -475,7 +493,7 @@ window.doSignup = async function () {
     const formattedPhone = normalizePhPhone(phone);
     if (!formattedPhone) {
       if (errorEl) {
-        errorEl.textContent = "Please enter a valid Philippine mobile number (+639XXXXXXXXX or 09XXXXXXXXX).";
+        errorEl.textContent = "Please enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).";
         errorEl.classList.remove("hidden");
       }
       return;
@@ -615,7 +633,7 @@ window.openChangePasswordModal = function () {
   };
 };
 
-// Forgot password? (verify via gmail or +63) -> Send live 6-digit PIN & Reset Password
+// Forgot password? (verify via gmail or signed-up 11-digit 09XXXXXXXXX SMS)
 window.openGuestPasswordReset = function () {
   let activeOtp = "";
   let verificationChannel = ""; // "gmail" or "sms"
@@ -626,16 +644,16 @@ window.openGuestPasswordReset = function () {
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900 dark:text-white">Reset Password</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">@gmail.com</span> or <span class="font-mono">+63</span> SMS.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">@gmail.com</span> or signed-up 11-digit <span class="font-mono">09XXXXXXXXX</span> SMS.</p>
         </div>
         <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
       </div>
 
-      <!-- STEP 1: ENTER REGISTERED GMAIL OR +63 NUMBER -->
+      <!-- STEP 1: ENTER REGISTERED GMAIL OR 11-DIGIT 09 NUMBER -->
       <div id="gpr-step-1" class="space-y-3">
         <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or +63 Mobile Number</label>
-          <input id="gpr-contact" type="text" placeholder="you@gmail.com or +639171234567"
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
+          <input id="gpr-contact" type="text" placeholder="you@gmail.com or 09171234567"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
         <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -680,22 +698,32 @@ window.openGuestPasswordReset = function () {
     err1.classList.add("hidden");
 
     const isGmail = isValidGmail(rawInput);
-    const normalizedPhone = normalizePhPhone(rawInput);
+    const parsed11 = !isGmail ? parseStrict11DigitPhPhone(rawInput) : null;
 
-    if (!isGmail && !normalizedPhone) {
-      err1.textContent = "Enter a valid @gmail.com address or Philippine +63 number (+639XXXXXXXXX).";
+    if (!isGmail && !parsed11) {
+      err1.textContent = "Enter a valid @gmail.com address or a valid 11-digit number starting with 09 (09XXXXXXXXX).";
       err1.classList.remove("hidden");
       return;
     }
 
-    matchedGuest = (appState.staffUsers || []).find((u) => {
+    const usersPool =
+      Array.isArray(appState.staffUsers) && appState.staffUsers.length > 0
+        ? appState.staffUsers
+        : DEFAULT_STAFF_USERS;
+
+    matchedGuest = usersPool.find((u) => {
       if (u.role !== "guest") return false;
-      if (isGmail) return String(u.email || "").trim().toLowerCase() === rawInput.toLowerCase();
-      return normalizePhPhone(u.phone) === normalizedPhone;
+      if (isGmail) {
+        return String(u.email || "").trim().toLowerCase() === rawInput.toLowerCase();
+      }
+      const storedParsed = parseStrict11DigitPhPhone(u.phone);
+      return storedParsed && storedParsed.local11 === parsed11.local11;
     });
 
     if (!matchedGuest) {
-      err1.textContent = "No guest account found with that Gmail or +63 number.";
+      err1.textContent = isGmail
+        ? "No signed-up guest account found with that @gmail.com address."
+        : `The number ${parsed11.local11} is not signed up on any guest account.`;
       err1.classList.remove("hidden");
       return;
     }
@@ -738,11 +766,11 @@ window.openGuestPasswordReset = function () {
         verificationChannel = "sms";
 
         const smsPayload = {
-          recipients: [normalizedPhone],
+          recipients: [parsed11.local11],
           message: `Hotel MS Password Reset PIN: ${activeOtp}`
         };
-        if (TEXTBEE_CONFIG.deviceId) {
-          smsPayload.deviceId = TEXTBEE_CONFIG.deviceId;
+        if (String(TEXTBEE_CONFIG.deviceId || "").trim()) {
+          smsPayload.deviceId = String(TEXTBEE_CONFIG.deviceId).trim();
         }
 
         const smsRes = await fetch(
@@ -759,10 +787,10 @@ window.openGuestPasswordReset = function () {
 
         if (!smsRes.ok) {
           const errText = await smsRes.text();
-          throw new Error("Failed to send +63 SMS: " + errText);
+          throw new Error("Failed to send SMS: " + errText);
         }
 
-        sentInfo.textContent = `Live 6-digit SMS PIN sent to ${normalizedPhone}. Check your phone messages.`;
+        sentInfo.textContent = `Live 6-digit SMS PIN sent to ${parsed11.local11}. Check your phone messages.`;
       }
 
       document.getElementById("gpr-step-1").classList.add("hidden");
@@ -798,7 +826,7 @@ window.openGuestPasswordReset = function () {
       await createRecord("audit_logs", {
         action: "Reset Guest Password",
         target: matchedGuest.username,
-        details: `Verified 6-digit PIN via ${verificationChannel === "sms" ? "+63 SMS" : "Gmail"}`,
+        details: `Verified 6-digit PIN via ${verificationChannel === "sms" ? "SMS" : "Gmail"}`,
         actorName: matchedGuest.name || matchedGuest.username,
         actorUsername: matchedGuest.username,
         actorRole: ROLE_LABELS.guest,
