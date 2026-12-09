@@ -176,7 +176,7 @@ function renderActiveModule() {
     openModal,
     closeModal,
     logActivity: async (action, target, details = "") => {
-      if (!appState.user || typeof db.createRecord !== "function") return;
+      if (!appState.user) return;
       await db.createRecord("audit_logs", {
         action,
         target,
@@ -186,6 +186,47 @@ function renderActiveModule() {
         actorRole: ROLE_LABELS[appState.user.role] || appState.user.role,
         createdAt: new Date().toISOString()
       });
+    },
+    resetAllData: async ({ includeAccounts = false } = {}) => {
+      try {
+        await db.clearCollection("bookings");
+        await db.clearCollection("folio_items");
+        await db.clearCollection("payments");
+        await db.clearCollection("audit_logs");
+
+        if (includeAccounts) {
+          await db.clearCollection("staff_users");
+          await db.clearCollection("users");
+        }
+
+        await db.resetAllRooms();
+
+        appState.bookings = [];
+        appState.folioItems = [];
+        appState.payments = [];
+        appState.auditLogs = [];
+        if (includeAccounts) {
+          appState.staffUsers = [];
+          appState.users = [];
+        }
+
+        const savedTheme = localStorage.getItem("hotel_theme");
+        const savedUser = localStorage.getItem("hotel_session_user");
+        localStorage.clear();
+        if (savedTheme) localStorage.setItem("hotel_theme", savedTheme);
+
+        if (includeAccounts) {
+          alert("All system data and custom accounts have been wiped.");
+          window.location.reload();
+        } else {
+          if (savedUser) localStorage.setItem("hotel_session_user", savedUser);
+          alert("All bookings, payments, and logs have been cleared, and all rooms are now Available.");
+          renderActiveModule();
+        }
+      } catch (err) {
+        console.error("Reset error:", err);
+        alert("Failed to clear data: " + (err?.message || err));
+      }
     }
   };
 
@@ -246,20 +287,6 @@ window.doLogin = async function () {
       return;
     }
 
-    // 1. Try db.authenticateUser if provided
-    if (typeof db.authenticateUser === "function") {
-      try {
-        const authUser = await db.authenticateUser(username, password);
-        if (authUser) {
-          enterAppShell(authUser);
-          return;
-        }
-      } catch (err) {
-        console.warn("authenticateUser skipped:", err);
-      }
-    }
-
-    // 2. Check all database users + fallback users (supports plain text OR SHA-256 hash)
     const hashedInput = await sha256Hex(password);
     const allRecords = [
       ...(appState.users || []),
@@ -332,10 +359,7 @@ window.doSignup = async function () {
       createdAt: new Date().toISOString()
     };
 
-    let created = newGuest;
-    if (typeof db.createRecord === "function") {
-      created = (await db.createRecord("staff_users", newGuest)) || newGuest;
-    }
+    const created = (await db.createRecord("staff_users", newGuest)) || newGuest;
     enterAppShell(created);
   } catch (err) {
     console.error("Signup error:", err);
@@ -366,19 +390,10 @@ async function bootstrap() {
     });
   }
 
-  let dbStatus = null;
-  if (typeof db.initDatabase === "function") {
-    try {
-      dbStatus = await db.initDatabase();
-    } catch (err) {
-      console.error("Database init error:", err);
-    }
-  }
-
+  const dbStatus = await db.initDatabase();
   const badge = document.getElementById("db-mode-badge");
   if (badge) {
-    const mode = dbStatus?.mode || (typeof dbStatus === "string" ? dbStatus : "local");
-    badge.textContent = mode === "firebase" ? "Firebase Live" : "Ready";
+    badge.textContent = dbStatus?.mode === "firebase" ? "Firebase Live" : "Ready";
   }
 
   const collections = [
@@ -392,32 +407,26 @@ async function bootstrap() {
     ["settings", "settings"]
   ];
 
-  if (typeof db.subscribeCollection === "function") {
-    collections.forEach(([colName, stateKey]) => {
-      try {
-        db.subscribeCollection(colName, (items) => {
-          appState[stateKey] = Array.isArray(items) ? items : [];
+  collections.forEach(([colName, stateKey]) => {
+    db.subscribeCollection(colName, (items) => {
+      appState[stateKey] = Array.isArray(items) ? items : [];
 
-          if ((stateKey === "staffUsers" || stateKey === "users") && appState.user) {
-            const refreshed = appState[stateKey].find(
-              (u) => u.id === appState.user.id || u.username === appState.user.username
-            );
-            if (refreshed) {
-              appState.user = refreshed;
-              const nameEl = document.getElementById("current-user-name");
-              if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
-            }
-          }
+      if ((stateKey === "staffUsers" || stateKey === "users") && appState.user) {
+        const refreshed = appState[stateKey].find(
+          (u) => u.id === appState.user.id || u.username === appState.user.username
+        );
+        if (refreshed) {
+          appState.user = refreshed;
+          const nameEl = document.getElementById("current-user-name");
+          if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+        }
+      }
 
-          if (appState.user) {
-            renderActiveModule();
-          }
-        });
-      } catch (err) {
-        console.warn(`Could not subscribe to ${colName}:`, err);
+      if (appState.user) {
+        renderActiveModule();
       }
     });
-  }
+  });
 
   const savedRaw = localStorage.getItem("hotel_session_user");
   if (savedRaw) {
