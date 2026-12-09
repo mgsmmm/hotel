@@ -125,6 +125,30 @@ function isValidGmail(email) {
   return /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(String(email || "").trim());
 }
 
+// Guest password policy: min 8 chars, >=1 uppercase, >=1 lowercase, >=1 number, >=1 special char
+function evaluateGuestPassword(pw) {
+  const value = String(pw || "");
+  const checks = {
+    minLength: value.length >= 8,
+    hasUpper: /[A-Z]/.test(value),
+    hasLower: /[a-z]/.test(value),
+    hasNumber: /\d/.test(value),
+    hasSpecial: /[^A-Za-z0-9]/.test(value)
+  };
+  const missing = [];
+  if (!checks.minLength) missing.push("8+ characters");
+  if (!checks.hasUpper) missing.push("1 uppercase letter");
+  if (!checks.hasLower) missing.push("1 lowercase letter");
+  if (!checks.hasNumber) missing.push("1 number");
+  if (!checks.hasSpecial) missing.push("1 special character");
+
+  return {
+    valid: missing.length === 0,
+    checks,
+    missing
+  };
+}
+
 function applyModuleSearchFilter() {
   const container = document.getElementById("module-container");
   const clearBtn = document.getElementById("module-search-clear");
@@ -499,6 +523,15 @@ window.doSignup = async function () {
       return;
     }
 
+    const pwCheck = evaluateGuestPassword(password);
+    if (!pwCheck.valid) {
+      if (errorEl) {
+        errorEl.textContent = `Password needs at least: ${pwCheck.missing.join(", ")}.`;
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
     const exists = (appState.staffUsers || []).some(
       (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
     );
@@ -568,12 +601,12 @@ window.openChangePasswordModal = function () {
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">New Password</label>
-          <input id="cp-new" type="password" required minlength="6"
+          <input id="cp-new" type="password" required minlength="${isGuest ? 8 : 6}"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Confirm New Password</label>
-          <input id="cp-confirm" type="password" required minlength="6"
+          <input id="cp-confirm" type="password" required minlength="${isGuest ? 8 : 6}"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
         <p id="cp-error" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -602,7 +635,14 @@ window.openChangePasswordModal = function () {
       errEl.classList.remove("hidden");
       return;
     }
-    if (next.length < 6) {
+    if (isGuest) {
+      const pwCheck = evaluateGuestPassword(next);
+      if (!pwCheck.valid) {
+        errEl.textContent = `Guest password needs at least: ${pwCheck.missing.join(", ")}.`;
+        errEl.classList.remove("hidden");
+        return;
+      }
+    } else if (next.length < 6) {
       errEl.textContent = "New password must be at least 6 characters.";
       errEl.classList.remove("hidden");
       return;
@@ -681,7 +721,7 @@ window.openGuestPasswordReset = function () {
               Show password
             </button>
           </div>
-          <input id="gpr-new-pass" type="password" required minlength="6" placeholder="At least 6 characters"
+          <input id="gpr-new-pass" type="password" required minlength="8" placeholder="8+ chars, A-Z, a-z, 0-9, symbol"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
           <p id="gpr-pass-confirm" class="hidden mt-1.5 text-[11px] font-medium"></p>
         </div>
@@ -709,18 +749,19 @@ window.openGuestPasswordReset = function () {
   };
 
   newPassInput.oninput = () => {
-    const val = newPassInput.value.trim();
+    const val = newPassInput.value;
     if (!val) {
       passConfirmEl.classList.add("hidden");
       return;
     }
+    const status = evaluateGuestPassword(val);
     passConfirmEl.classList.remove("hidden");
-    if (val.length < 6) {
-      passConfirmEl.textContent = `Too short (${val.length}/6 characters).`;
-      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400";
-    } else {
-      passConfirmEl.textContent = "✓ Password length confirmed (6+ characters).";
+    if (status.valid) {
+      passConfirmEl.textContent = "✓ Strong password (8+ chars, uppercase, lowercase, number, special char).";
       passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400";
+    } else {
+      passConfirmEl.textContent = `Missing: ${status.missing.join(", ")}.`;
+      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400";
     }
   };
 
@@ -841,12 +882,13 @@ window.openGuestPasswordReset = function () {
     e.preventDefault();
     const saveBtn = document.getElementById("gpr-save-btn");
     const enteredOtp = document.getElementById("gpr-otp").value.trim();
-    const newPass = newPassInput.value.trim();
+    const newPass = newPassInput.value;
     const err2 = document.getElementById("gpr-err-2");
     err2.classList.add("hidden");
 
-    if (newPass.length < 6) {
-      err2.textContent = "New password must be at least 6 characters.";
+    const pwStatus = evaluateGuestPassword(newPass);
+    if (!pwStatus.valid) {
+      err2.textContent = `Password needs at least: ${pwStatus.missing.join(", ")}.`;
       err2.classList.remove("hidden");
       return;
     }
