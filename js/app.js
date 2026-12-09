@@ -281,7 +281,34 @@ window.doLogin = async function () {
   }
 };
 
+let isSigningUp = false;
+
 window.doSignup = async function () {
+  if (isSigningUp) return;
+
+  const submitBtn = document.querySelector(
+    '#signup-form button[type="submit"], button[onclick*="doSignup"]'
+  );
+  const originalText = submitBtn ? submitBtn.textContent : "";
+
+  const resetSignupButton = () => {
+    isSigningUp = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText || "Create Guest Account";
+      submitBtn.classList.remove("opacity-60", "cursor-not-allowed");
+    }
+  };
+
+  isSigningUp = true;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating account...";
+    submitBtn.classList.add("opacity-60", "cursor-not-allowed");
+  }
+
+  let signupSucceeded = false;
+
   try {
     const name = (document.getElementById("signup-name")?.value || "").trim();
     const phone = (document.getElementById("signup-phone")?.value || "").trim();
@@ -324,6 +351,7 @@ window.doSignup = async function () {
     };
 
     const created = await createRecord("staff_users", newGuest);
+    signupSucceeded = true;
     enterAppShell(created);
   } catch (err) {
     console.error("Signup error:", err);
@@ -331,6 +359,12 @@ window.doSignup = async function () {
     if (errorEl) {
       errorEl.textContent = "Signup error: " + (err?.message || err);
       errorEl.classList.remove("hidden");
+    }
+  } finally {
+    if (signupSucceeded) {
+      setTimeout(resetSignupButton, 10000);
+    } else {
+      resetSignupButton();
     }
   }
 };
