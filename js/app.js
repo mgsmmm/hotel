@@ -27,12 +27,8 @@ const TEXTBEE_CONFIG = {
   deviceId: ""
 };
 
-// Paste your free EmailJS keys from emailjs.com for live Gmail 6-digit PIN delivery
-const EMAILJS_CONFIG = {
-  serviceId: "YOUR_EMAILJS_SERVICE_ID",
-  templateId: "YOUR_EMAILJS_TEMPLATE_ID",
-  publicKey: "YOUR_EMAILJS_PUBLIC_KEY"
-};
+// Paste your deployed Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
+const GMAIL_OTP_WEBHOOK_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
 
 const MODULE_SEARCH_PLACEHOLDERS = {
   roomGrid: "Search rooms, floor, type, or guest...",
@@ -853,24 +849,22 @@ window.openGuestPasswordReset = function () {
       activeOtp = String(Math.floor(100000 + Math.random() * 900000));
 
       if (isGmail) {
-        if (EMAILJS_CONFIG.serviceId === "YOUR_EMAILJS_SERVICE_ID") {
-          throw new Error("Paste your EmailJS Service ID, Template ID, and Public Key into EMAILJS_CONFIG in js/app.js.");
+        if (
+          !GMAIL_OTP_WEBHOOK_URL ||
+          GMAIL_OTP_WEBHOOK_URL === "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE"
+        ) {
+          throw new Error("Paste your Google Apps Script Web App URL into GMAIL_OTP_WEBHOOK_URL in js/app.js.");
         }
 
         verificationChannel = "gmail";
 
-        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+        const res = await fetch(GMAIL_OTP_WEBHOOK_URL, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
-            service_id: EMAILJS_CONFIG.serviceId,
-            template_id: EMAILJS_CONFIG.templateId,
-            user_id: EMAILJS_CONFIG.publicKey,
-            template_params: {
-              to_email: matchedGuest.email,
-              guest_name: matchedGuest.name || matchedGuest.username,
-              otp_code: activeOtp
-            }
+            to_email: matchedGuest.email,
+            guest_name: matchedGuest.name || matchedGuest.username,
+            otp_code: activeOtp
           })
         });
 
@@ -878,7 +872,12 @@ window.openGuestPasswordReset = function () {
           throw new Error("Failed to send Gmail PIN: " + (await res.text()));
         }
 
-        sentInfo.textContent = `Live 6-digit PIN sent to ${matchedGuest.email}. Check your inbox or Spam folder.`;
+        const result = await res.json().catch(() => ({}));
+        if (result.ok === false) {
+          throw new Error(result.error || "Failed to send Gmail PIN.");
+        }
+
+        sentInfo.textContent = `Live 6-digit PIN sent to ${matchedGuest.email}. If not shown, check your Spam folder.`;
       } else {
         verificationChannel = "sms";
 
