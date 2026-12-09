@@ -327,7 +327,7 @@ export function showBookingReceiptModal(
           <span class="font-mono">-${fmtMoney(currency, amountPaid)}</span>
         </div>
         <div class="flex justify-between text-sm font-bold text-amber-300 pt-1.5 border-t border-slate-800">
-          <span>Total Balance After Downpayment (100% - 20%)</span>
+          <span>Total Balance After Downpayment</span>
           <span class="font-mono">${fmtMoney(currency, balanceAfterDownpayment)}</span>
         </div>
       </div>
@@ -461,7 +461,7 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
-          <!-- 100% BILL -> -20% DOWNPAYMENT -> TOTAL BALANCE AFTER DOWNPAYMENT (100% - 20%) -->
+          <!-- 100% BILL -> -20% DOWNPAYMENT -> TOTAL BALANCE AFTER DOWNPAYMENT -->
           <div class="p-2.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
             <div class="flex justify-between text-slate-400">
               <span id="dp-nights-label">Room Rate (1 night)</span>
@@ -483,8 +483,8 @@ export function renderGuestPortal(container, state, helpers) {
               <span>20% Downpayment</span>
               <span id="dp-required" class="font-mono">-${currency}0.00</span>
             </div>
-            <div class="flex justify-between text-sm  text-amber-300 pt-1.5 border-t border-slate-800">
-              <span>Total Balance After Downpayment (100% - 20%)</span>
+            <div class="flex justify-between text-sm font-bold text-amber-300 pt-1.5 border-t border-slate-800">
+              <span>Total Balance After Downpayment</span>
               <span id="dp-balance" class="font-mono">${currency}0.00</span>
             </div>
           </div>
