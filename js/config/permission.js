@@ -13,7 +13,6 @@ export const ROLE_LABELS = {
 };
 
 export const PERMISSION_MATRIX = {
-  // GUEST ONLY (+ Admin oversight)
   guestPortal: {
     label: "Book a Room & My Stay",
     subtitle: "Reserve an available room with your contact details and track your stay",
@@ -22,7 +21,6 @@ export const PERMISSION_MATRIX = {
       bookRoom: [ROLES.GUEST, ROLES.ADMIN]
     }
   },
-  // STAFF + ADMIN (Hidden from Guests)
   roomGrid: {
     label: "Room Grid (Live Status)",
     subtitle: "Live occupancy, room status & quick actions",
@@ -63,7 +61,7 @@ export const PERMISSION_MATRIX = {
   },
   request: {
     label: "Guest Requests",
-    subtitle: "Manage verified guest service requests & add-ons",
+    subtitle: "Log and manage guest service requests & add-ons",
     allowedRoles: [ROLES.ADMIN, ROLES.FRONT_DESK, ROLES.HOUSEKEEPING],
     actions: {
       manageRequests: [ROLES.ADMIN, ROLES.FRONT_DESK, ROLES.HOUSEKEEPING]
@@ -78,7 +76,6 @@ export const PERMISSION_MATRIX = {
       shiftSummaryOnly: [ROLES.ADMIN, ROLES.FRONT_DESK]
     }
   },
-  // ADMIN ONLY (Hidden from Staff & Guests)
   adminSettings: {
     label: "Admin Panel (Users & Rates)",
     subtitle: "Manage staff & guest accounts, room types & tax rates",
