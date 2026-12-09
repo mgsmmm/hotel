@@ -1,6 +1,9 @@
 import { ROLES, ROLE_LABELS } from "../config/permissions.js";
+import { hashPassword } from "./db.js";
 
 const SESSION_KEY = "hotelos_current_user";
+const CURRENT_YEAR = new Date().getFullYear();
+const DEFAULT_ADMIN_PASSWORD = `admin${CURRENT_YEAR}`;
 
 export const DEFAULT_ACCOUNTS = [
   {
@@ -9,7 +12,7 @@ export const DEFAULT_ACCOUNTS = [
     username: "mark123admin",
     phone: "",
     email: "",
-    password: "admin2026",
+    password: DEFAULT_ADMIN_PASSWORD,
     role: ROLES.ADMIN,
     active: true
   }
@@ -28,13 +31,19 @@ export function getCurrentUser() {
   return raw ? JSON.parse(raw) : null;
 }
 
-export function loginWithCredentials(usernameInput, passwordInput, staffUsers = []) {
-  const normalized = usernameInput.trim().toLowerCase();
-  const password = passwordInput.trim();
+export async function loginWithCredentials(usernameInput, passwordInput, staffUsers = []) {
+  const normalized = String(usernameInput || "").trim().toLowerCase();
+  const password = String(passwordInput || "").trim();
 
-  const allAccounts = [...staffUsers, ...DEFAULT_ACCOUNTS];
+  if (!normalized || !password) {
+    throw new Error("Please enter both username and password.");
+  }
+
+  const hashedInput = await hashPassword(password);
+  const allAccounts = [...(Array.isArray(staffUsers) ? staffUsers : []), ...DEFAULT_ACCOUNTS];
+
   let matched = allAccounts.find(
-    (u) => (u.username || u.email || "").toLowerCase() === normalized
+    (u) => String(u?.username || u?.email || "").trim().toLowerCase() === normalized
   );
 
   if (!matched && normalized.startsWith("mark123")) {
@@ -44,8 +53,9 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
         id: "u_" + inferredRole,
         name: `Mark (${ROLE_LABELS[inferredRole]})`,
         username: normalized,
-        password: "mercado0919",
-        role: inferredRole
+        password: `${inferredRole}${CURRENT_YEAR}`,
+        role: inferredRole,
+        active: true
       };
     }
   }
@@ -54,7 +64,18 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
     throw new Error("Account not found. Check your username or create a Guest account.");
   }
 
-  if (password !== (matched.password || "mercado0919")) {
+  if (matched.active === false) {
+    throw new Error("This account has been deactivated by an administrator.");
+  }
+
+  const fallbackRolePass = `${matched.role || ROLES.ADMIN}${CURRENT_YEAR}`;
+  const storedPass = String(matched.password || fallbackRolePass);
+  const isValid =
+    storedPass === password ||
+    storedPass === hashedInput ||
+    (!matched.password && password === fallbackRolePass);
+
+  if (!isValid) {
     throw new Error("Incorrect password.");
   }
 
