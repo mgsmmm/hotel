@@ -24,6 +24,8 @@ export function renderBillingPos(container, state, helpers, params = {}) {
   const subtotal = activeCharges.reduce((sum, f) => sum + Number(f.amount || 0), 0);
   const tax = subtotal * (taxRate / 100);
   const grandTotal = subtotal + tax;
+  const downpaymentPaid = Number(selectedBooking?.downpaymentPaid || 0);
+  const balanceDue = Math.max(0, grandTotal - downpaymentPaid);
 
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -90,8 +92,8 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                   <p class="text-xs text-slate-400 mt-1">Stay: ${selectedBooking.checkIn} → ${selectedBooking.checkOut} (${selectedBooking.nights} night(s))</p>
                 </div>
                 <div class="text-right">
-                  <p class="text-xs text-slate-400">Balance Due</p>
-                  <p class="text-2xl font-bold text-emerald-400">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                  <p class="text-xs text-slate-400">Remaining Balance Due</p>
+                  <p class="text-2xl font-bold text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
                 </div>
               </div>
 
@@ -135,6 +137,20 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                   <span>Grand Total</span>
                   <span>${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
+                ${
+                  downpaymentPaid > 0
+                    ? `
+                      <div class="flex justify-between text-sky-400 font-medium">
+                        <span>Less: Downpayment Paid (${selectedBooking.downpaymentReceiptNo || "20% DP"})</span>
+                        <span>-${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div class="flex justify-between text-sm font-bold text-emerald-400 pt-1.5 border-t border-slate-800/80">
+                        <span>Remaining Balance Due</span>
+                        <span>${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    `
+                    : ""
+                }
               </div>
 
               <form id="settle-form" class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -235,9 +251,10 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         bookingId: selectedBooking.id,
         roomNumber: selectedBooking.roomNumber,
         guestName: selectedBooking.guestName,
+        paymentType: downpaymentPaid > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
         subtotal,
         tax,
-        totalPaid: grandTotal,
+        totalPaid: balanceDue,
         method,
         processedBy: user.name,
         processedUsername: user.username,
@@ -248,7 +265,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
       await createRecord("audit_logs", {
         action: "Settled Payment & Check-Out",
         target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
-        details: `${receiptNo} • ${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })} via ${method}`,
+        details: `${receiptNo} • ${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })} via ${method}`,
         actorName: user.name,
         actorUsername: user.username,
         actorRole: roleLabel,
@@ -277,7 +294,13 @@ export function renderBillingPos(container, state, helpers, params = {}) {
           <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
             <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
             <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
-            <p><span class="text-slate-400">Total Paid:</span> <strong class="text-emerald-400">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
+            <p><span class="text-slate-400">Total Stay Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
+            ${
+              downpaymentPaid > 0
+                ? `<p><span class="text-slate-400">20% Downpayment Paid:</span> <strong class="text-sky-300">${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${selectedBooking.downpaymentReceiptNo || "Paid"})</p>`
+                : ""
+            }
+            <p><span class="text-slate-400">Balance Settled Now:</span> <strong class="text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
             <p><span class="text-slate-400">Processed By:</span> <strong class="text-sky-300">${user.name}</strong> <span class="text-slate-400">(${roleLabel})</span></p>
           </div>
           <button id="close-receipt-modal" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Done</button>
