@@ -2,7 +2,10 @@ import { ROLES, ROLE_LABELS } from "../config/permissions.js";
 
 const SESSION_KEY = "hotelos_current_user";
 const CURRENT_YEAR = new Date().getFullYear();
-const DEFAULT_ROLE_PASSWORD = (role) => `${role || ROLES.ADMIN}${CURRENT_YEAR}`;
+
+function getDefaultRolePassword(role) {
+  return `${role || ROLES.ADMIN}${CURRENT_YEAR}`;
+}
 
 export const DEFAULT_ACCOUNTS = [
   {
@@ -11,7 +14,7 @@ export const DEFAULT_ACCOUNTS = [
     username: "mark123admin",
     phone: "",
     email: "",
-    password: DEFAULT_ROLE_PASSWORD(ROLES.ADMIN),
+    password: getDefaultRolePassword(ROLES.ADMIN),
     role: ROLES.ADMIN,
     active: true
   }
@@ -46,7 +49,7 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
         id: "u_" + inferredRole,
         name: `Mark (${ROLE_LABELS[inferredRole]})`,
         username: normalized,
-        password: DEFAULT_ROLE_PASSWORD(inferredRole),
+        password: getDefaultRolePassword(inferredRole),
         role: inferredRole
       };
     }
@@ -56,7 +59,7 @@ export function loginWithCredentials(usernameInput, passwordInput, staffUsers = 
     throw new Error("Account not found. Check your username or create a Guest account.");
   }
 
-  if (password !== (matched.password || DEFAULT_ROLE_PASSWORD(matched.role))) {
+  if (password !== (matched.password || getDefaultRolePassword(matched.role))) {
     throw new Error("Incorrect password.");
   }
 
