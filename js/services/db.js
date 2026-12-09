@@ -213,11 +213,19 @@ const DEFAULT_DATA = {
 function readLocal(col) {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + col);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (col === "rooms" && (!Array.isArray(parsed) || parsed.length < 120)) {
+        const freshRooms = generateHotelRooms();
+        writeLocal("rooms", freshRooms, false);
+        return freshRooms;
+      }
+      return parsed;
+    }
   } catch (e) {
     console.warn("Storage read error:", e);
   }
-  const seed = DEFAULT_DATA[col] ? [...DEFAULT_DATA[col]] : [];
+  const seed = col === "rooms" ? generateHotelRooms() : DEFAULT_DATA[col] ? [...DEFAULT_DATA[col]] : [];
   writeLocal(col, seed, false);
   return seed;
 }
@@ -258,6 +266,15 @@ export async function ensureSeedData() {
       let needsCommit = false;
 
       if (roomsSnap.size < 120) {
+        // Delete any non-standard placeholder room docs (e.g. random auto-IDs from temporary seed)
+        const validIds = new Set(DEFAULT_DATA.rooms.map((r) => r.id));
+        roomsSnap.docs.forEach((d) => {
+          if (!validIds.has(d.id)) {
+            batch.delete(d.ref);
+            needsCommit = true;
+          }
+        });
+
         for (const r of DEFAULT_DATA.rooms) {
           batch.set(doc(db, "rooms", r.id), r, { merge: true });
         }
@@ -419,34 +436,36 @@ export async function clearCollection(col) {
 }
 
 export async function resetAllRooms() {
+  const fullRooms = generateHotelRooms();
+
   if (isFirebaseConfigured && db) {
     try {
       const snap = await getDocs(collection(db, "rooms"));
-      if (!snap.empty) {
-        for (let i = 0; i < snap.docs.length; i += 400) {
-          const batch = writeBatch(db);
-          snap.docs.slice(i, i + 400).forEach((d) =>
-            batch.update(d.ref, {
-              status: "available",
-              rush: false,
-              assignedTo: "",
-              updatedBy: ""
-            })
-          );
-          await batch.commit();
+      const batch = writeBatch(db);
+      const validIds = new Set(fullRooms.map((r) => r.id));
+
+      // Remove any stray room docs and restore all 120 canonical rooms
+      snap.docs.forEach((d) => {
+        if (!validIds.has(d.id)) {
+          batch.delete(d.ref);
         }
+      });
+
+      for (const r of fullRooms) {
+        batch.set(doc(db, "rooms", r.id), {
+          ...r,
+          status: "available",
+          rush: false,
+          assignedTo: "",
+          updatedBy: ""
+        });
       }
+
+      await batch.commit();
     } catch (err) {
       console.warn("Firestore resetAllRooms fallback:", err);
     }
   }
 
-  const localRooms = readLocal("rooms").map((r) => ({
-    ...r,
-    status: "available",
-    rush: false,
-    assignedTo: "",
-    updatedBy: ""
-  }));
-  writeLocal("rooms", localRooms, true);
+  writeLocal("rooms", fullRooms, true);
 }
