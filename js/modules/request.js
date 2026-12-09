@@ -17,6 +17,46 @@ function fmtMoney(currency, val) {
   })}`;
 }
 
+async function postRequestChargeToFolio(req, user, currency) {
+  const chargeAmount = Number(req.amount || 0);
+  if (chargeAmount <= 0 || req.billedToFolio || !req.bookingId) return false;
+
+  const nowIso = new Date().toISOString();
+  await createRecord("folio_items", {
+    bookingId: req.bookingId,
+    roomNumber: req.roomNumber,
+    guestName: req.guestName || "",
+    description: `Guest Request: ${req.requestType}`,
+    amount: chargeAmount,
+    unitPrice: chargeAmount,
+    qty: 1,
+    category: "guest_request",
+    addedBy: user.name,
+    addedByRole: user.role,
+    voided: false,
+    createdAt: nowIso
+  });
+
+  if (req.id) {
+    await updateRecord("guest_requests", req.id, {
+      billedToFolio: true,
+      billedAt: nowIso
+    });
+  }
+
+  await createRecord("audit_logs", {
+    action: "Posted Guest Request Charge",
+    target: `Room ${req.roomNumber} (${req.guestName})`,
+    details: `${req.requestType} (+${fmtMoney(currency, chargeAmount)} added to folio)`,
+    actorName: user.name,
+    actorUsername: user.username,
+    actorRole: user.role,
+    createdAt: nowIso
+  });
+
+  return true;
+}
+
 export function renderRequests(container, state, helpers, params = {}) {
   const {
     user,
@@ -62,7 +102,7 @@ export function renderRequests(container, state, helpers, params = {}) {
         </div>
 
         <h3 class="text-lg font-bold text-white">Log Guest Request</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Log a phone or desk request by active room and track it to completion.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Log a phone or desk request by active room. Paid add-ons post directly to the guest's folio.</p>
 
         <form id="staff-request-form" class="space-y-4">
           <div>
@@ -115,7 +155,7 @@ export function renderRequests(container, state, helpers, params = {}) {
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h3 class="text-lg font-bold text-white">Guest Service Requests</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Update request status and post add-on charges upon completion</p>
+            <p class="text-xs text-slate-400 mt-0.5">Track progress and sync paid add-on charges to guest folios</p>
           </div>
           <span class="text-xs font-semibold px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
             ${sortedRequests.filter((r) => r.status !== "completed").length} Active Request(s)
@@ -157,7 +197,11 @@ export function renderRequests(container, state, helpers, params = {}) {
                               ${r.loggedBy ? `<p class="text-[10px] text-slate-500 mt-0.5">Logged by: ${r.loggedBy}</p>` : ""}
                             </td>
                             <td class="py-3.5 px-3 font-mono font-semibold text-sky-300">
-                              ${Number(r.amount || 0) > 0 ? fmtMoney(currency, r.amount) : "Free"}
+                              ${
+                                Number(r.amount || 0) > 0
+                                  ? `${fmtMoney(currency, r.amount)}${r.billedToFolio ? ` <span class="text-[10px] text-emerald-400">(Billed)</span>` : ""}`
+                                  : "Free"
+                              }
                             </td>
                             <td class="py-3.5 px-3">
                               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold border capitalize ${badgeClass}">
@@ -216,7 +260,7 @@ export function renderRequests(container, state, helpers, params = {}) {
     const amount = Math.max(0, Number(amountInput?.value ?? preset.amount ?? 0));
     const nowIso = new Date().toISOString();
 
-    await createRecord("guest_requests", {
+    const createdReq = await createRecord("guest_requests", {
       bookingId: selectedBooking.id,
       roomNumber: selectedBooking.roomNumber,
       guestName: selectedBooking.guestName,
@@ -242,15 +286,24 @@ export function renderRequests(container, state, helpers, params = {}) {
       createdAt: nowIso
     });
 
+    if (amount > 0) {
+      await postRequestChargeToFolio(createdReq, user, currency);
+    }
+
     if (detailsInput) detailsInput.value = "";
   });
 
   container.querySelectorAll("[data-req-progress]").forEach((btn) => {
     btn.onclick = async () => {
-      await updateRecord("guest_requests", btn.dataset.reqProgress, {
+      const req = guestRequests.find((x) => x.id === btn.dataset.reqProgress);
+      if (!req) return;
+
+      await updateRecord("guest_requests", req.id, {
         status: "in_progress",
         handledBy: user.name
       });
+
+      await postRequestChargeToFolio(req, user, currency);
     };
   });
 
@@ -260,31 +313,18 @@ export function renderRequests(container, state, helpers, params = {}) {
       if (!req) return;
       const nowIso = new Date().toISOString();
 
+      await postRequestChargeToFolio(req, user, currency);
+
       await updateRecord("guest_requests", req.id, {
         status: "completed",
         handledBy: user.name,
-        completedAt: nowIso,
-        billedToFolio: Number(req.amount || 0) > 0
+        completedAt: nowIso
       });
-
-      if (Number(req.amount || 0) > 0 && !req.billedToFolio && req.bookingId) {
-        await createRecord("folio_items", {
-          bookingId: req.bookingId,
-          roomNumber: req.roomNumber,
-          description: `Guest Request: ${req.requestType}`,
-          amount: Number(req.amount),
-          category: "guest_request",
-          addedBy: user.name,
-          addedByRole: user.role,
-          voided: false,
-          createdAt: nowIso
-        });
-      }
 
       await createRecord("audit_logs", {
         action: "Completed Guest Request",
         target: `Room ${req.roomNumber} (${req.guestName})`,
-        details: `${req.requestType}${Number(req.amount || 0) > 0 ? ` (+${fmtMoney(currency, req.amount)} added to folio)` : ""}`,
+        details: req.requestType,
         actorName: user.name,
         actorUsername: user.username,
         actorRole: user.role,
