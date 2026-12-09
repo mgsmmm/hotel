@@ -51,15 +51,11 @@ export function renderReservations(container, state, helpers) {
             <input id="res-phone" required placeholder="0917-000-0000" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
           </div>
 
-          <div class="p-3 rounded-xl bg-obsidian/80 border border-slate-800 space-y-2">
+          <div class="p-3 rounded-xl bg-obsidian/80 border border-slate-800">
             <label class="flex items-center justify-between gap-2 cursor-pointer">
               <span class="text-xs font-medium text-white">PWD / Senior Citizen (20% Off + VAT Exempt)</span>
               <input id="res-pwd-senior" type="checkbox" class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500" />
             </label>
-            <div id="res-pwd-senior-id-wrap" class="hidden">
-              <input id="res-pwd-senior-id" type="text" placeholder="PWD / Senior ID No. (Optional)"
-                class="w-full px-3 py-1.5 rounded-lg bg-obsidian border border-violet-500/40 text-xs text-white" />
-            </div>
           </div>
 
           <div>
@@ -171,7 +167,7 @@ export function renderReservations(container, state, helpers) {
                             ${
                               isPwdSenior
                                 ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                                    PWD / Senior${b.pwdSeniorId ? ` • ${b.pwdSeniorId}` : ""}
+                                    PWD / Senior Discount
                                   </span>`
                                 : ""
                             }
@@ -219,17 +215,12 @@ export function renderReservations(container, state, helpers) {
   const inInput = document.getElementById("res-in");
   const outInput = document.getElementById("res-out");
   const pwdSeniorCb = document.getElementById("res-pwd-senior");
-  const pwdSeniorIdWrap = document.getElementById("res-pwd-senior-id-wrap");
 
   function updateSummary() {
     const selected = availableRooms.find((r) => r.id === roomSel?.value);
     const nights = computeNights(inInput?.value, outInput?.value);
     const subtotal = Number(selected?.rate || 0) * nights;
     const isPwdSenior = Boolean(pwdSeniorCb?.checked);
-
-    if (pwdSeniorIdWrap) {
-      pwdSeniorIdWrap.classList.toggle("hidden", !isPwdSenior);
-    }
 
     const calc = calculateBillBreakdown({
       grossSubtotal: subtotal,
@@ -282,7 +273,6 @@ export function renderReservations(container, state, helpers) {
     const nights = computeNights(checkIn, checkOut);
     const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
     const isPwdSenior = Boolean(document.getElementById("res-pwd-senior")?.checked);
-    const pwdSeniorId = (document.getElementById("res-pwd-senior-id")?.value || "").trim();
 
     const calc = calculateBillBreakdown({
       grossSubtotal: roomSubtotal,
@@ -298,7 +288,6 @@ export function renderReservations(container, state, helpers) {
       guestName: document.getElementById("res-guest").value.trim(),
       guestPhone: document.getElementById("res-phone").value.trim(),
       isPwdSenior,
-      pwdSeniorId,
       pwdSeniorDiscount: calc.pwdSeniorDiscount,
       checkIn,
       checkOut,
