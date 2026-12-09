@@ -59,7 +59,6 @@ function getNextRoomForTier(tierName, rooms = []) {
       }
     }
 
-    // Check from maxInRange + 1 upward within this floor block, skipping any already-used number
     for (let candidate = Math.max(range.min, maxInRange + 1); candidate <= range.max; candidate++) {
       if (candidate % 100 === 0) continue;
       if (!usedNumbers.has(candidate)) {
@@ -72,7 +71,6 @@ function getNextRoomForTier(tierName, rooms = []) {
       }
     }
 
-    // Fallback: check earlier slots in the same block if an earlier room was deleted
     for (let candidate = range.min; candidate <= range.max; candidate++) {
       if (candidate % 100 === 0) continue;
       if (!usedNumbers.has(candidate)) {
@@ -105,12 +103,10 @@ export function renderAdminSettings(container, appState, helpers) {
 
   const currentYear = new Date().getFullYear();
 
-  // Show staff & administrator accounts only (exclude guests)
   const staffAccounts = (appState.staffUsers || [])
     .filter((u) => STAFF_ROLES.includes(u.role))
     .sort((a, b) => String(a.role || "").localeCompare(String(b.role || "")));
 
-  // Derive current category rates from live rooms or defaults
   const categoryList = Object.keys(ROOM_CATEGORY_INFO).map((type) => {
     const sampleRoom = (appState.rooms || []).find((r) => r.type === type);
     return {
@@ -319,7 +315,7 @@ export function renderAdminSettings(container, appState, helpers) {
     </div>
   `;
 
-  // Open + Rooms Pop-up Modal (Tier dropdown only -> auto room number + floor per tier)
+  // Open + Rooms Pop-up Modal
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
     openAddRoomBtn.addEventListener("click", () => {
@@ -342,12 +338,7 @@ export function renderAdminSettings(container, appState, helpers) {
       helpers.openModal(`
         <div class="space-y-4">
           <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-bold text-slate-900 dark:text-white">Add New Room</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">
-                Choose a tier—room number auto-increments within that tier's floor range.
-              </p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Add New Room</h3>
             <button type="button" id="close-add-room-modal"
               class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
           </div>
@@ -367,28 +358,13 @@ export function renderAdminSettings(container, appState, helpers) {
               </select>
             </div>
 
-            <div class="text-xs text-slate-500 dark:text-slate-400 bg-obsidian border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-1.5">
+            <div class="text-xs text-slate-500 dark:text-slate-400 bg-obsidian border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
               <div class="flex items-center justify-between">
                 <span>Next Room Number:</span>
                 <span id="modal-room-number" class="font-mono text-sm font-bold text-sky-600 dark:text-sky-400">
                   ${initial.full ? "Range Full" : initial.roomNumber}
                 </span>
               </div>
-              <div class="flex items-center justify-between">
-                <span>Floor (Range):</span>
-                <span id="modal-room-floor" class="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                  Floor ${initial.floor} (${initial.rangeLabel})
-                </span>
-              </div>
-              <div class="flex items-center justify-between">
-                <span>Nightly Rate:</span>
-                <span id="modal-room-rate" class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                  ${currSymbol}${initial.rate.toLocaleString()}
-                </span>
-              </div>
-              <p id="modal-room-desc" class="text-[11px] pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                ${initial.desc}
-              </p>
             </div>
 
             <p id="modal-add-room-err" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -411,9 +387,6 @@ export function renderAdminSettings(container, appState, helpers) {
       const cancelBtn = document.getElementById("cancel-add-room-modal");
       const tierEl = document.getElementById("modal-room-tier");
       const numEl = document.getElementById("modal-room-number");
-      const rateEl = document.getElementById("modal-room-rate");
-      const floorEl = document.getElementById("modal-room-floor");
-      const descEl = document.getElementById("modal-room-desc");
       const errEl = document.getElementById("modal-add-room-err");
       const formEl = document.getElementById("modal-add-room-form");
       const submitEl = document.getElementById("submit-modal-add-room");
@@ -422,9 +395,6 @@ export function renderAdminSettings(container, appState, helpers) {
         const preview = getTierPreview(tierEl.value);
         errEl.classList.add("hidden");
         numEl.textContent = preview.full ? "Range Full" : preview.roomNumber;
-        floorEl.textContent = `Floor ${preview.floor} (${preview.rangeLabel})`;
-        rateEl.textContent = `${currSymbol}${preview.rate.toLocaleString()}`;
-        descEl.textContent = preview.desc;
         submitEl.disabled = preview.full;
         if (preview.full) {
           errEl.textContent = `All room numbers in ${tierEl.value} (${preview.rangeLabel}) are already taken.`;
