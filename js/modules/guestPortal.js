@@ -21,17 +21,41 @@ function getLocalDateStr(offsetDays = 0) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function getRoomPreview(room) {
+function getTierSlug(tierName) {
+  return String(tierName || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
+function getTierPreviewRecord(room, roomPreviews = []) {
+  if (!room || !Array.isArray(roomPreviews)) return null;
+  const tierName = String(room.subTier || room.type || "").trim();
+  const target = tierName.toLowerCase();
+  const targetSlug = getTierSlug(tierName);
+
+  return (
+    roomPreviews.find(
+      (p) =>
+        (targetSlug && String(p.id || "").toLowerCase() === targetSlug) ||
+        (target && String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target)
+    ) || null
+  );
+}
+
+function getRoomPreview(room, roomPreviews = []) {
   if (!room) {
     return {
       image: "",
       badge: "",
       specs: "",
+      description: "",
       amenities: []
     };
   }
 
-  const rawAmenities = room.customAmenities ?? room.amenities ?? [];
+  const tierRec = getTierPreviewRecord(room, roomPreviews) || {};
+  const rawAmenities = tierRec.amenities ?? [];
   const amenities = Array.isArray(rawAmenities)
     ? rawAmenities.map((s) => String(s).trim()).filter(Boolean)
     : typeof rawAmenities === "string" && rawAmenities.trim()
@@ -39,14 +63,15 @@ function getRoomPreview(room) {
     : [];
 
   return {
-    image: String(room.imageUrl || room.image || room.photoUrl || "").trim(),
-    badge: String(room.customBadge ?? room.badge ?? "").trim(),
-    specs: String(room.customSpecs ?? room.specs ?? "").trim(),
+    image: String(tierRec.imageUrl || tierRec.image || tierRec.photoUrl || "").trim(),
+    badge: String(tierRec.badge || "").trim(),
+    specs: String(tierRec.specs || "").trim(),
+    description: String(tierRec.description || "").trim(),
     amenities
   };
 }
 
-function buildRightPreviewCardHtml(room, currency) {
+function buildRightPreviewCardHtml(room, currency, roomPreviews = []) {
   if (!room) {
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
@@ -56,9 +81,8 @@ function buildRightPreviewCardHtml(room, currency) {
     `;
   }
 
-  const preview = getRoomPreview(room);
+  const preview = getRoomPreview(room, roomPreviews);
   const title = room.subTier || room.type || "";
-  const description = String(room.description || "").trim();
 
   return `
     <div class="bg-panel border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -103,7 +127,7 @@ function buildRightPreviewCardHtml(room, currency) {
             </div>
 
             ${preview.specs ? `<p class="text-xs text-slate-400 mt-1">${preview.specs}</p>` : ""}
-            ${description ? `<p class="text-xs text-slate-300 mt-2 leading-relaxed">${description}</p>` : ""}
+            ${preview.description ? `<p class="text-xs text-slate-300 mt-2 leading-relaxed">${preview.description}</p>` : ""}
           </div>
 
           ${
@@ -211,7 +235,7 @@ export function calculateBillBreakdown({
 }
 
 export function renderGuestPortal(container, state, helpers) {
-  const { user, rooms, bookings, folioItems, settings } = state;
+  const { user, rooms, bookings, folioItems, settings, roomPreviews = [] } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
@@ -221,6 +245,8 @@ export function renderGuestPortal(container, state, helpers) {
   const initialAvailableRooms = [...rooms]
     .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
+
+  const initialPreview = getRoomPreview(initialAvailableRooms[0], roomPreviews);
 
   const myBookings = bookings.filter(
     (b) =>
@@ -271,8 +297,8 @@ export function renderGuestPortal(container, state, helpers) {
                       .join("")
               }
             </select>
-            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2 ${initialAvailableRooms[0]?.description ? "" : "hidden"}">
-              ${initialAvailableRooms[0]?.description || ""}
+            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2 ${initialPreview.description ? "" : "hidden"}">
+              ${initialPreview.description || ""}
             </p>
           </div>
 
@@ -352,7 +378,7 @@ export function renderGuestPortal(container, state, helpers) {
 
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency)}
+          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency, roomPreviews)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -492,7 +518,7 @@ export function renderGuestPortal(container, state, helpers) {
 
   function syncRoomDescription(room) {
     if (!descPreview) return;
-    const text = String(room?.description || "").trim();
+    const text = getRoomPreview(room, roomPreviews).description;
     descPreview.textContent = text;
     descPreview.classList.toggle("hidden", !text);
   }
@@ -567,7 +593,9 @@ export function renderGuestPortal(container, state, helpers) {
 
     const activeRoom = getSelectedRoom();
     syncRoomDescription(activeRoom);
-    if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency);
+    if (rightPreview) {
+      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency, roomPreviews);
+    }
     updateSummary();
   }
 
@@ -575,7 +603,9 @@ export function renderGuestPortal(container, state, helpers) {
     roomSelect.onchange = () => {
       const selected = getSelectedRoom();
       syncRoomDescription(selected);
-      if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency);
+      if (rightPreview) {
+        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency, roomPreviews);
+      }
       updateSummary();
     };
   }
