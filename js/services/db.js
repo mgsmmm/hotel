@@ -37,6 +37,8 @@ try {
 
 const STORAGE_PREFIX = "hotelos_col_";
 const listeners = {};
+const CURRENT_YEAR = new Date().getFullYear();
+const DEFAULT_ADMIN_PASSWORD = `admin${CURRENT_YEAR}`;
 
 export async function hashPassword(plain) {
   const text = String(plain || "").trim();
@@ -84,7 +86,6 @@ export const ROOM_CATEGORY_INFO = {
 export function generateHotelRooms() {
   const list = [];
 
-  // 1. 50 Standard Rooms: Floor 1 (101-125) & Floor 2 (201-225)
   for (let i = 1; i <= 25; i++) {
     const num = String(100 + i);
     list.push({
@@ -114,7 +115,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 2. 15 Superior Rooms: Floor 3 (301-315)
   for (let i = 1; i <= 15; i++) {
     const num = String(300 + i);
     list.push({
@@ -130,7 +130,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 3. 15 Deluxe Rooms: Floor 4 (401-415)
   for (let i = 1; i <= 15; i++) {
     const num = String(400 + i);
     list.push({
@@ -146,7 +145,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 4. 10 Executive / Club Rooms: Floor 5 (501-510)
   for (let i = 1; i <= 10; i++) {
     const num = String(500 + i);
     list.push({
@@ -162,7 +160,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 5. 10 Family Rooms: Floor 6 (601-610)
   for (let i = 1; i <= 10; i++) {
     const num = String(600 + i);
     list.push({
@@ -178,7 +175,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 6. 10 Junior Suite / Studio Rooms: Floor 7 (701-710)
   for (let i = 1; i <= 10; i++) {
     const num = String(700 + i);
     list.push({
@@ -194,7 +190,6 @@ export function generateHotelRooms() {
     });
   }
 
-  // 7. 10 Suites (One-Bedroom, Executive, Presidential): Floor 8 (801-810)
   for (let i = 1; i <= 10; i++) {
     const num = String(800 + i);
     const subTier =
@@ -218,10 +213,14 @@ export function generateHotelRooms() {
 }
 
 export const DEFAULT_STAFF_USERS = [
-  { id: "u1", name: "Mark Admin", username: "mark123admin", password: "mercado0919", role: "admin", active: true },
-  { id: "u2", name: "Mark Staff", username: "mark123staff", password: "mercado0919", role: "front_desk", active: true },
-  { id: "u3", name: "Mark Guest", username: "mark123guest", phone: "0917-000-0000", email: "guest@hotel.com", password: "mercado0919", role: "guest", active: true },
-  { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping", active: true }
+  {
+    id: "u1",
+    name: "Mark Admin",
+    username: "mark123admin",
+    password: DEFAULT_ADMIN_PASSWORD,
+    role: "admin",
+    active: true
+  }
 ];
 
 const DEFAULT_DATA = {
@@ -229,6 +228,7 @@ const DEFAULT_DATA = {
   bookings: [],
   folio_items: [],
   payments: [],
+  guest_requests: [],
   audit_logs: [],
   staff_users: DEFAULT_STAFF_USERS,
   settings: [
