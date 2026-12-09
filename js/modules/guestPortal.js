@@ -152,6 +152,37 @@ function computeStayNights(checkIn, checkOut) {
   return Math.max(1, Math.round((endMs - startMs) / 86400000));
 }
 
+export function calculateBillBreakdown({
+  grossSubtotal,
+  taxRate = 12,
+  isPwdSenior = false,
+  amountPaid = 0
+}) {
+  const cleanGross = Math.max(0, Math.round(Number(grossSubtotal || 0) * 100) / 100);
+  const pwdSeniorDiscount = isPwdSenior
+    ? Math.round(cleanGross * 0.2 * 100) / 100
+    : 0;
+  const discountedSubtotal = Math.max(0, Math.round((cleanGross - pwdSeniorDiscount) * 100) / 100);
+  const effectiveTaxRate = isPwdSenior ? 0 : Number(taxRate || 0);
+  const tax = Math.round(discountedSubtotal * (effectiveTaxRate / 100) * 100) / 100;
+  const totalBill = Math.round((discountedSubtotal + tax) * 100) / 100;
+  const downpayment20 = Math.round(totalBill * 0.2 * 100) / 100;
+  const paidNow = Math.round(Number(amountPaid || 0) * 100) / 100;
+  const balanceAfterDownpayment = Math.max(0, Math.round((totalBill - paidNow) * 100) / 100);
+
+  return {
+    grossSubtotal: cleanGross,
+    pwdSeniorDiscount,
+    discountedSubtotal,
+    effectiveTaxRate,
+    tax,
+    totalBill,
+    downpayment20,
+    paidNow,
+    balanceAfterDownpayment
+  };
+}
+
 export function showBookingReceiptModal(
   helpers,
   {
@@ -178,16 +209,24 @@ export function showBookingReceiptModal(
       ? fallbackRoomSub
       : 0;
   const addOnSubtotal = activeItems.reduce((s, f) => s + Number(f.amount || 0), 0);
-  const subtotal = roomSubtotal + addOnSubtotal;
-  const tax = subtotal * (taxRate / 100);
-  const totalBill = Math.round((subtotal + tax) * 100) / 100;
+  const grossSubtotal = roomSubtotal + addOnSubtotal;
+  const isPwdSenior = Boolean(booking.isPwdSenior || Number(booking.pwdSeniorDiscount || 0) > 0);
+  const paidOverride = booking.downpaymentPaid ?? payment?.totalPaid ?? 0;
 
-  const downpayment20 =
-    Number(booking.downpaymentRequired || 0) > 0
-      ? Number(booking.downpaymentRequired)
-      : Math.round(totalBill * 0.2 * 100) / 100;
-  const amountPaid = Math.round(Number(booking.downpaymentPaid ?? payment?.totalPaid ?? 0) * 100) / 100;
-  const balanceAfterDownpayment = Math.max(0, Math.round((totalBill - amountPaid) * 100) / 100);
+  const {
+    pwdSeniorDiscount,
+    effectiveTaxRate,
+    tax,
+    totalBill,
+    downpayment20,
+    paidNow: amountPaid,
+    balanceAfterDownpayment
+  } = calculateBillBreakdown({
+    grossSubtotal,
+    taxRate,
+    isPwdSenior,
+    amountPaid: paidOverride
+  });
 
   const receiptNo = payment?.receiptNo || booking.downpaymentReceiptNo || "OR-PENDING";
   const paidDate = payment?.paidAt || booking.downpaymentPaidAt || new Date().toISOString();
@@ -200,13 +239,22 @@ export function showBookingReceiptModal(
           <h3 class="text-lg font-bold text-white mt-0.5">${receiptNo}</h3>
           <p class="text-[11px] text-slate-400 mt-0.5">Issued: ${new Date(paidDate).toLocaleString()}</p>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-          balanceAfterDownpayment <= 0
-            ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-            : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-        }">
-          ${balanceAfterDownpayment <= 0 ? "100% PAID" : "20% DOWNPAYMENT PAID"}
-        </span>
+        <div class="flex flex-col items-end gap-1">
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+            balanceAfterDownpayment <= 0
+              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+              : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+          }">
+            ${balanceAfterDownpayment <= 0 ? "100% PAID" : "20% DOWNPAYMENT PAID"}
+          </span>
+          ${
+            isPwdSenior
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                  PWD / SENIOR 20% + VAT EXEMPT
+                </span>`
+              : ""
+          }
+        </div>
       </div>
 
       <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-xs space-y-1.5">
@@ -214,6 +262,14 @@ export function showBookingReceiptModal(
           <span class="text-slate-400">Guest Name:</span>
           <strong class="text-white">${booking.guestName}</strong>
         </div>
+        ${
+          isPwdSenior
+            ? `<div class="flex justify-between">
+                <span class="text-slate-400">PWD / Senior ID:</span>
+                <strong class="text-violet-300">${booking.pwdSeniorId || "Verified Discount"}</strong>
+              </div>`
+            : ""
+        }
         <div class="flex justify-between">
           <span class="text-slate-400">Contact:</span>
           <span class="text-slate-200">${booking.guestPhone || "—"} ${booking.guestEmail ? `• ${booking.guestEmail}` : ""}</span>
@@ -251,10 +307,21 @@ export function showBookingReceiptModal(
           </div>`
           )
           .join("")}
-        <div class="flex justify-between text-slate-400">
-          <span>VAT / Service Tax (${taxRate}%)</span>
-          <span class="font-mono">${fmtMoney(currency, tax)}</span>
-        </div>
+        ${
+          isPwdSenior
+            ? `<div class="flex justify-between text-violet-300">
+                <span>PWD / Senior Discount (20%)</span>
+                <span class="font-mono">-${fmtMoney(currency, pwdSeniorDiscount)}</span>
+              </div>
+              <div class="flex justify-between text-slate-400">
+                <span>VAT / Service Tax (Exempt - 0%)</span>
+                <span class="font-mono">${fmtMoney(currency, 0)}</span>
+              </div>`
+            : `<div class="flex justify-between text-slate-400">
+                <span>VAT / Service Tax (${effectiveTaxRate}%)</span>
+                <span class="font-mono">${fmtMoney(currency, tax)}</span>
+              </div>`
+        }
         <div class="flex justify-between font-bold text-white pt-2 border-t border-slate-800">
           <span>100% of Bill (Total Stay)</span>
           <span class="font-mono">${fmtMoney(currency, totalBill)}</span>
@@ -358,6 +425,22 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
+          <div class="p-3.5 rounded-xl bg-obsidian/80 border border-slate-800 space-y-2.5">
+            <label class="flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <p class="text-xs font-semibold text-white">PWD / Senior Citizen Discount</p>
+                <p class="text-[11px] text-slate-400">20% discount + VAT exemption on eligible stay</p>
+              </div>
+              <input id="gb-pwd-senior" type="checkbox"
+                class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500 focus:ring-violet-400" />
+            </label>
+            <div id="gb-pwd-senior-id-wrap" class="hidden">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-violet-300 mb-1">PWD / Senior ID Number</label>
+              <input id="gb-pwd-senior-id" type="text" placeholder="e.g. OSCA-12345 or PWD-04-9876"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-violet-500/40 text-xs text-white focus:outline-none focus:border-violet-400" />
+            </div>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Select Room & Tier</label>
             <select id="gb-room" required
@@ -397,8 +480,12 @@ export function renderGuestPortal(container, state, helpers) {
               <span id="dp-nights-label">Room Rate (1 night)</span>
               <span id="dp-subtotal" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
+            <div id="dp-discount-row" class="hidden justify-between text-violet-300">
+              <span>PWD / Senior Discount (20%)</span>
+              <span id="dp-discount" class="font-mono">-${currency}0.00</span>
+            </div>
             <div class="flex justify-between text-slate-400">
-              <span>VAT / Service Tax (${taxRate}%)</span>
+              <span id="dp-tax-label">VAT / Service Tax (${taxRate}%)</span>
               <span id="dp-tax" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
             <div class="flex justify-between font-bold text-white pt-1.5 border-t border-slate-800">
@@ -485,15 +572,22 @@ export function renderGuestPortal(container, state, helpers) {
                         ? fallbackRoomSub
                         : 0;
                     const addOnSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
-                    const sub = roomSub + addOnSub;
-                    const total = Math.round((sub + sub * (taxRate / 100)) * 100) / 100;
+                    const grossSub = roomSub + addOnSub;
+                    const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
 
-                    const requiredDp =
-                      Number(b.downpaymentRequired || 0) > 0
-                        ? Number(b.downpaymentRequired)
-                        : Math.round(total * 0.2 * 100) / 100;
+                    const {
+                      pwdSeniorDiscount,
+                      totalBill: total,
+                      downpayment20: requiredDp,
+                      balanceAfterDownpayment: balanceDue
+                    } = calculateBillBreakdown({
+                      grossSubtotal: grossSub,
+                      taxRate,
+                      isPwdSenior,
+                      amountPaid: b.downpaymentPaid || 0
+                    });
+
                     const paidAmount = Math.round(Number(b.downpaymentPaid || 0) * 100) / 100;
-                    const balanceDue = Math.max(0, Math.round((total - paidAmount) * 100) / 100);
                     const hasMetDp = paidAmount >= requiredDp && requiredDp > 0;
 
                     return `
@@ -512,12 +606,24 @@ export function renderGuestPortal(container, state, helpers) {
                               }">
                                 ${hasMetDp ? "20% Downpayment Paid" : "Downpayment Pending"}
                               </span>
+                              ${
+                                isPwdSenior
+                                  ? `<span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                                      PWD / Senior Discount
+                                    </span>`
+                                  : ""
+                              }
                             </div>
                             <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone || "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
                             <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} → ${b.checkOut} (${nights} night(s))</p>
                             ${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
                           </div>
                           <div class="text-right space-y-0.5">
+                            ${
+                              isPwdSenior
+                                ? `<p class="text-[11px] text-violet-300">PWD / Senior (20%): <strong class="font-mono">-${fmtMoney(currency, pwdSeniorDiscount)}</strong></p>`
+                                : ""
+                            }
                             <p class="text-[11px] text-slate-400">100% of Bill: <strong class="text-white font-mono">${fmtMoney(currency, total)}</strong></p>
                             <p class="text-[11px] text-sky-400">20% Downpayment: <strong class="font-mono">-${fmtMoney(currency, requiredDp)}</strong></p>
                             <p class="text-[11px] text-emerald-400">Paid Now: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
@@ -580,6 +686,8 @@ export function renderGuestPortal(container, state, helpers) {
   const rightPreview = document.getElementById("right-room-preview");
   const inInput = document.getElementById("gb-in");
   const outInput = document.getElementById("gb-out");
+  const pwdSeniorCheckbox = document.getElementById("gb-pwd-senior");
+  const pwdSeniorIdWrap = document.getElementById("gb-pwd-senior-id-wrap");
   const payOptionSelect = document.getElementById("gb-pay-option");
   const submitBtn = document.getElementById("gb-submit-btn");
 
@@ -588,31 +696,54 @@ export function renderGuestPortal(container, state, helpers) {
     if (!selected) return;
 
     const nights = computeStayNights(inInput?.value, outInput?.value);
-    const subtotal = Number(selected.rate || 0) * nights;
-    const tax = subtotal * (taxRate / 100);
-    const total = Math.round((subtotal + tax) * 100) / 100;
-    const requiredDp = Math.round(total * 0.2 * 100) / 100;
-    const payNow = payOptionSelect?.value === "full" ? total : requiredDp;
-    const balance = Math.max(0, Math.round((total - payNow) * 100) / 100);
+    const grossSubtotal = Number(selected.rate || 0) * nights;
+    const isPwdSenior = Boolean(pwdSeniorCheckbox?.checked);
+
+    if (pwdSeniorIdWrap) {
+      pwdSeniorIdWrap.classList.toggle("hidden", !isPwdSenior);
+    }
+
+    const previewCalc = calculateBillBreakdown({
+      grossSubtotal,
+      taxRate,
+      isPwdSenior,
+      amountPaid: 0
+    });
+
+    const payNow = payOptionSelect?.value === "full" ? previewCalc.totalBill : previewCalc.downpayment20;
+    const balance = Math.max(0, Math.round((previewCalc.totalBill - payNow) * 100) / 100);
 
     const nightsLabel = document.getElementById("dp-nights-label");
     const subEl = document.getElementById("dp-subtotal");
+    const discountRow = document.getElementById("dp-discount-row");
+    const discountEl = document.getElementById("dp-discount");
+    const taxLabelEl = document.getElementById("dp-tax-label");
     const taxEl = document.getElementById("dp-tax");
     const totalEl = document.getElementById("dp-total");
     const reqEl = document.getElementById("dp-required");
     const balEl = document.getElementById("dp-balance");
 
     if (nightsLabel) nightsLabel.textContent = `Room Rate (${nights} night(s))`;
-    if (subEl) subEl.textContent = fmtMoney(currency, subtotal);
-    if (taxEl) taxEl.textContent = fmtMoney(currency, tax);
-    if (totalEl) totalEl.textContent = fmtMoney(currency, total);
-    if (reqEl) reqEl.textContent = `-${fmtMoney(currency, requiredDp)}`;
+    if (subEl) subEl.textContent = fmtMoney(currency, grossSubtotal);
+    if (discountRow) {
+      discountRow.classList.toggle("hidden", !isPwdSenior);
+      discountRow.classList.toggle("flex", isPwdSenior);
+    }
+    if (discountEl) discountEl.textContent = `-${fmtMoney(currency, previewCalc.pwdSeniorDiscount)}`;
+    if (taxLabelEl) {
+      taxLabelEl.textContent = isPwdSenior
+        ? "VAT / Service Tax (Exempt - 0%)"
+        : `VAT / Service Tax (${taxRate}%)`;
+    }
+    if (taxEl) taxEl.textContent = fmtMoney(currency, previewCalc.tax);
+    if (totalEl) totalEl.textContent = fmtMoney(currency, previewCalc.totalBill);
+    if (reqEl) reqEl.textContent = `-${fmtMoney(currency, previewCalc.downpayment20)}`;
     if (balEl) balEl.textContent = fmtMoney(currency, balance);
     if (submitBtn) {
       submitBtn.textContent =
         payOptionSelect?.value === "full"
-          ? `Pay Full ${fmtMoney(currency, total)} & Confirm`
-          : `Pay 20% Downpayment (${fmtMoney(currency, requiredDp)}) & Confirm`;
+          ? `Pay Full ${fmtMoney(currency, previewCalc.totalBill)} & Confirm`
+          : `Pay 20% Downpayment (${fmtMoney(currency, previewCalc.downpayment20)}) & Confirm`;
     }
   }
 
@@ -626,6 +757,7 @@ export function renderGuestPortal(container, state, helpers) {
   }
   if (inInput) inInput.onchange = updateDownpaymentSummary;
   if (outInput) outInput.onchange = updateDownpaymentSummary;
+  if (pwdSeniorCheckbox) pwdSeniorCheckbox.onchange = updateDownpaymentSummary;
   if (payOptionSelect) payOptionSelect.onchange = updateDownpaymentSummary;
   updateDownpaymentSummary();
 
@@ -671,19 +803,24 @@ export function renderGuestPortal(container, state, helpers) {
     const checkIn = document.getElementById("gb-in").value;
     const checkOut = document.getElementById("gb-out").value;
     const nights = computeStayNights(checkIn, checkOut);
-    const roomSubtotal = Number(room.rate || 0) * nights;
-    const tax = roomSubtotal * (taxRate / 100);
-    const totalAmount = Math.round((roomSubtotal + tax) * 100) / 100;
-    const downpaymentRequired = Math.round(totalAmount * 0.2 * 100) / 100;
+    const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
+    const isPwdSenior = Boolean(document.getElementById("gb-pwd-senior")?.checked);
+    const pwdSeniorId = (document.getElementById("gb-pwd-senior-id")?.value || "").trim();
 
     const payOption = document.getElementById("gb-pay-option").value;
     const method = document.getElementById("gb-pay-method").value;
     const referenceNo = document.getElementById("gb-pay-ref").value.trim();
-    const amountPaidNow = payOption === "full" ? totalAmount : downpaymentRequired;
     const receiptNo = "OR-" + Math.floor(100000 + Math.random() * 900000);
     const nowIso = new Date().toISOString();
-
     const guestName = document.getElementById("gb-name").value.trim();
+
+    const calc = calculateBillBreakdown({
+      grossSubtotal: roomSubtotal,
+      taxRate,
+      isPwdSenior,
+      amountPaid: 0
+    });
+    const amountPaidNow = payOption === "full" ? calc.totalBill : calc.downpayment20;
 
     const createdBooking = await createRecord("bookings", {
       roomId: room.id,
@@ -694,12 +831,15 @@ export function renderGuestPortal(container, state, helpers) {
       guestPhone: document.getElementById("gb-phone").value.trim(),
       guestEmail: document.getElementById("gb-email").value.trim(),
       notes: document.getElementById("gb-notes").value.trim(),
+      isPwdSenior,
+      pwdSeniorId,
+      pwdSeniorDiscount: calc.pwdSeniorDiscount,
       checkIn,
       checkOut,
       nights,
       roomSubtotal,
-      totalAmount,
-      downpaymentRequired,
+      totalAmount: calc.totalBill,
+      downpaymentRequired: calc.downpayment20,
       downpaymentPaid: amountPaidNow,
       downpaymentReceiptNo: receiptNo,
       downpaymentMethod: method,
@@ -708,20 +848,24 @@ export function renderGuestPortal(container, state, helpers) {
       status: "reserved"
     });
 
+    const paidCalc = calculateBillBreakdown({
+      grossSubtotal: roomSubtotal,
+      taxRate,
+      isPwdSenior,
+      amountPaid: amountPaidNow
+    });
+
     const createdPayment = await createRecord("payments", {
       receiptNo,
       bookingId: createdBooking.id,
       roomNumber: room.roomNumber,
       guestName,
+      isPwdSenior,
+      pwdSeniorId,
+      pwdSeniorDiscount: calc.pwdSeniorDiscount,
       paymentType: payOption === "full" ? "Full Booking Payment" : "20% Downpayment",
-      subtotal:
-        payOption === "full"
-          ? roomSubtotal
-          : Math.round((amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
-      tax:
-        payOption === "full"
-          ? tax
-          : Math.round((amountPaidNow - amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
+      subtotal: paidCalc.discountedSubtotal,
+      tax: paidCalc.tax,
       totalPaid: amountPaidNow,
       method,
       referenceNo,
@@ -734,7 +878,7 @@ export function renderGuestPortal(container, state, helpers) {
     await createRecord("audit_logs", {
       action: payOption === "full" ? "Paid Full Reservation" : "Paid 20% Downpayment",
       target: `Room ${room.roomNumber} (${guestName})`,
-      details: `${receiptNo} • ${fmtMoney(currency, amountPaidNow)} via ${method} (Ref: ${referenceNo})`,
+      details: `${receiptNo} • ${fmtMoney(currency, amountPaidNow)} via ${method} (Ref: ${referenceNo})${isPwdSenior ? ` • PWD/Senior Discount Applied${pwdSeniorId ? ` [${pwdSeniorId}]` : ""}` : ""}`,
       actorName: guestName,
       actorUsername: user.username,
       actorRole: "Hotel Guest",
