@@ -62,7 +62,7 @@ function getRoomPreview(room) {
     return {
       image: ROOM_PREVIEWS["Standard Room"].image,
       badge: "Unavailable",
-      specs: "No rooms currently open",
+      specs: "No rooms available for selected dates",
       amenities: []
     };
   }
@@ -78,7 +78,7 @@ function buildRightPreviewCardHtml(room, currency) {
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
         <h3 class="text-base font-bold text-white">Room Category Preview</h3>
-        <p class="text-xs text-slate-400 mt-1">No rooms available to preview right now.</p>
+        <p class="text-xs text-slate-400 mt-1">No rooms available for your chosen check-in and check-out dates.</p>
       </div>
     `;
   }
@@ -145,11 +145,51 @@ function fmtMoney(currency, val) {
   })}`;
 }
 
+function parseDateMs(dateStr) {
+  if (!dateStr) return NaN;
+  return new Date(`${dateStr}T00:00:00`).getTime();
+}
+
 function computeStayNights(checkIn, checkOut) {
-  const startMs = new Date(`${checkIn || ""}T00:00:00`).getTime();
-  const endMs = new Date(`${checkOut || ""}T00:00:00`).getTime();
+  const startMs = parseDateMs(checkIn);
+  const endMs = parseDateMs(checkOut);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 1;
   return Math.max(1, Math.round((endMs - startMs) / 86400000));
+}
+
+function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
+  if (!room || room.status === "maintenance" || room.status === "out_of_service") {
+    return false;
+  }
+
+  const reqStart = parseDateMs(checkIn);
+  const reqEnd = parseDateMs(checkOut);
+
+  return !bookings.some((b) => {
+    if (b.status !== "reserved" && b.status !== "checked_in") return false;
+    const matchesRoom =
+      (room.id && b.roomId === room.id) ||
+      (room.roomNumber && String(b.roomNumber) === String(room.roomNumber));
+    if (!matchesRoom) return false;
+
+    const bStart = parseDateMs(b.checkIn);
+    const bEnd = parseDateMs(b.checkOut);
+
+    if (
+      !Number.isFinite(reqStart) ||
+      !Number.isFinite(reqEnd) ||
+      !Number.isFinite(bStart) ||
+      !Number.isFinite(bEnd)
+    ) {
+      return room.status !== "available";
+    }
+
+    const effectiveReqEnd = reqEnd > reqStart ? reqEnd : reqStart + 86400000;
+    const effectiveBEnd = bEnd > bStart ? bEnd : bStart + 86400000;
+
+    // Checkout on Dec 14 makes Dec 14 check-in available (Dec 14 < Dec 14 is false)
+    return reqStart < effectiveBEnd && effectiveReqEnd > bStart;
+  });
 }
 
 export function calculateBillBreakdown({
@@ -332,10 +372,6 @@ export function showBookingReceiptModal(
         </div>
       </div>
 
-      <p class="text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-2.5">
-        ✓ Your 20% downpayment requirement is verified. Guest Room Service & Requests are now unlocked for this stay.
-      </p>
-
       <div class="flex gap-2.5 pt-1">
         <button type="button" id="print-booking-receipt"
           class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs cursor-pointer">
@@ -363,14 +399,11 @@ export function renderGuestPortal(container, state, helpers) {
   const taxRate = Number(settings[0]?.taxRate ?? 12);
   const hotelName = settings[0]?.hotelName || "Hotel MS";
 
-  const activeBookedRoomIds = new Set(
-    bookings
-      .filter((b) => b.status === "reserved" || b.status === "checked_in")
-      .map((b) => b.roomId)
-  );
+  const today = new Date().toISOString().split("T")[0];
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
 
-  const availableRooms = [...rooms]
-    .filter((r) => r.status === "available" && !activeBookedRoomIds.has(r.id))
+  const initialAvailableRooms = [...rooms]
+    .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
   const myBookings = bookings.filter(
@@ -380,24 +413,56 @@ export function renderGuestPortal(container, state, helpers) {
         b.guestName.toLowerCase().includes(user.name.toLowerCase()))
   );
 
-  const today = new Date().toISOString().split("T")[0];
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Left Column: Guest Room Reservation Form -->
+      <!-- Left Column: Guest Room Reservation Form (Check-In Date First -> Available Rooms) -->
       <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
         <div class="flex items-center justify-between mb-3">
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
             20% Downpayment Required
           </span>
-          <span class="text-xs text-slate-400">${availableRooms.length} rooms available</span>
+          <span id="gb-avail-count" class="text-xs text-slate-400">${initialAvailableRooms.length} rooms available</span>
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and settle the fixed 20% downpayment to confirm.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Pick your check-in and check-out dates first to view available rooms.</p>
 
         <form id="guest-book-form" class="space-y-4">
+          <!-- STEP 1: CHECK-IN & CHECK-OUT DATES FIRST -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">1. Check-In Date</label>
+              <input id="gb-in" type="date" value="${today}" required
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">Check-Out Date</label>
+              <input id="gb-out" type="date" value="${tomorrow}" required
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
+            </div>
+          </div>
+
+          <!-- STEP 2: AVAILABLE ROOMS FOR SELECTED DATES -->
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">2. Available Rooms & Tier</label>
+            <select id="gb-room" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
+              ${
+                initialAvailableRooms.length === 0
+                  ? `<option value="">No rooms available for selected dates</option>`
+                  : initialAvailableRooms
+                      .map(
+                        (r) =>
+                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+                      )
+                      .join("")
+              }
+            </select>
+            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2">
+              ${initialAvailableRooms[0]?.description || ""}
+            </p>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Guest Full Name</label>
             <input id="gb-name" type="text" required value="${user.name || ""}"
@@ -426,39 +491,6 @@ export function renderGuestPortal(container, state, helpers) {
               <input id="gb-pwd-senior" type="checkbox"
                 class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500 focus:ring-violet-400" />
             </label>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Select Room & Tier</label>
-            <select id="gb-room" required
-              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
-              ${
-                availableRooms.length === 0
-                  ? `<option value="">No rooms available right now</option>`
-                  : availableRooms
-                      .map(
-                        (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
-                      )
-                      .join("")
-              }
-            </select>
-            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2">
-              ${availableRooms[0]?.description || ""}
-            </p>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Check-In Date</label>
-              <input id="gb-in" type="date" value="${today}" required
-                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Check-Out Date</label>
-              <input id="gb-out" type="date" value="${tomorrow}" required
-                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
-            </div>
           </div>
 
           <!-- 100% BILL -> -20% DOWNPAYMENT -> TOTAL BALANCE AFTER DOWNPAYMENT -->
@@ -522,7 +554,7 @@ export function renderGuestPortal(container, state, helpers) {
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
 
-          <button type="submit" id="gb-submit-btn" ${availableRooms.length === 0 ? "disabled" : ""}
+          <button type="submit" id="gb-submit-btn" ${initialAvailableRooms.length === 0 ? "disabled" : ""}
             class="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
             Pay 20% Downpayment & Confirm
           </button>
@@ -532,7 +564,7 @@ export function renderGuestPortal(container, state, helpers) {
       <!-- Right Column: Room Look Preview + Active Bookings & Billing -->
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(availableRooms[0], currency)}
+          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -543,7 +575,7 @@ export function renderGuestPortal(container, state, helpers) {
             myBookings.length === 0
               ? `<div class="py-10 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
                   <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
-                  <p class="text-xs text-slate-500 mt-1">Fill out the reservation form on the left and pay the 20% downpayment to book your room.</p>
+                  <p class="text-xs text-slate-500 mt-1">Select your dates and room on the left and pay the 20% downpayment to book your stay.</p>
                 </div>`
               : myBookings
                   .map((b) => {
@@ -633,8 +665,7 @@ export function renderGuestPortal(container, state, helpers) {
                               <div class="flex justify-between text-xs text-slate-300">
                                 <span>${i.description}</span>
                                 <span class="font-mono">${currency}${Number(i.amount).toLocaleString()}</span>
-                              </div>
-                            `
+                              </div>`
                             )
                             .join("")}
                         </div>
@@ -643,20 +674,10 @@ export function renderGuestPortal(container, state, helpers) {
                           <span class="text-[11px] text-slate-400">
                             Receipt: <strong class="font-mono text-sky-300">${b.downpaymentReceiptNo || "—"}</strong>
                           </span>
-                          <div class="flex items-center gap-2">
-                            <button type="button" data-view-receipt="${b.id}"
-                              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer">
-                              View Receipt
-                            </button>
-                            ${
-                              hasMetDp && helpers?.navigateTo
-                                ? `<button type="button" data-open-requests="${b.id}"
-                                    class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-semibold text-sky-300 cursor-pointer">
-                                    Make Guest Request →
-                                  </button>`
-                                : ""
-                            }
-                          </div>
+                          <button type="button" data-view-receipt="${b.id}"
+                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer">
+                            View Receipt
+                          </button>
                         </div>
                       </div>
                     `;
@@ -671,18 +692,23 @@ export function renderGuestPortal(container, state, helpers) {
   const roomSelect = document.getElementById("gb-room");
   const descPreview = document.getElementById("selected-room-desc");
   const rightPreview = document.getElementById("right-room-preview");
+  const availCountEl = document.getElementById("gb-avail-count");
   const inInput = document.getElementById("gb-in");
   const outInput = document.getElementById("gb-out");
   const pwdSeniorCheckbox = document.getElementById("gb-pwd-senior");
   const payOptionSelect = document.getElementById("gb-pay-option");
   const submitBtn = document.getElementById("gb-submit-btn");
 
-  function updateDownpaymentSummary() {
-    const selected = availableRooms.find((r) => r.id === roomSelect?.value);
-    if (!selected) return;
+  let currentAvailableRooms = [...initialAvailableRooms];
 
+  function getSelectedRoom() {
+    return currentAvailableRooms.find((r) => r.id === roomSelect?.value) || currentAvailableRooms[0] || null;
+  }
+
+  function updateDownpaymentSummary() {
+    const selected = getSelectedRoom();
     const nights = computeStayNights(inInput?.value, outInput?.value);
-    const grossSubtotal = Number(selected.rate || 0) * nights;
+    const grossSubtotal = selected ? Number(selected.rate || 0) * nights : 0;
     const isPwdSenior = Boolean(pwdSeniorCheckbox?.checked);
 
     const previewCalc = calculateBillBreakdown({
@@ -722,6 +748,7 @@ export function renderGuestPortal(container, state, helpers) {
     if (reqEl) reqEl.textContent = `-${fmtMoney(currency, previewCalc.downpayment20)}`;
     if (balEl) balEl.textContent = fmtMoney(currency, balance);
     if (submitBtn) {
+      submitBtn.disabled = currentAvailableRooms.length === 0;
       submitBtn.textContent =
         payOptionSelect?.value === "full"
           ? `Pay Full ${fmtMoney(currency, previewCalc.totalBill)} & Confirm`
@@ -729,16 +756,55 @@ export function renderGuestPortal(container, state, helpers) {
     }
   }
 
+  function refreshAvailableRoomsForDates() {
+    if (inInput?.value && outInput?.value && outInput.value <= inInput.value) {
+      const nextDay = new Date(parseDateMs(inInput.value) + 86400000).toISOString().split("T")[0];
+      if (Number.isFinite(parseDateMs(inInput.value))) {
+        outInput.value = nextDay;
+      }
+    }
+
+    const previousRoomId = roomSelect?.value;
+    currentAvailableRooms = [...rooms]
+      .filter((r) => isRoomAvailableForDates(r, bookings, inInput?.value, outInput?.value))
+      .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
+
+    if (availCountEl) {
+      availCountEl.textContent = `${currentAvailableRooms.length} rooms available`;
+    }
+
+    if (roomSelect) {
+      if (currentAvailableRooms.length === 0) {
+        roomSelect.innerHTML = `<option value="">No rooms available for selected dates</option>`;
+      } else {
+        roomSelect.innerHTML = currentAvailableRooms
+          .map(
+            (r) =>
+              `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+          )
+          .join("");
+        if (currentAvailableRooms.some((r) => r.id === previousRoomId)) {
+          roomSelect.value = previousRoomId;
+        }
+      }
+    }
+
+    const activeRoom = getSelectedRoom();
+    if (descPreview) descPreview.textContent = activeRoom?.description || "";
+    if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency);
+    updateDownpaymentSummary();
+  }
+
   if (roomSelect) {
     roomSelect.onchange = () => {
-      const selected = availableRooms.find((r) => r.id === roomSelect.value);
+      const selected = getSelectedRoom();
       if (descPreview) descPreview.textContent = selected?.description || "";
       if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency);
       updateDownpaymentSummary();
     };
   }
-  if (inInput) inInput.onchange = updateDownpaymentSummary;
-  if (outInput) outInput.onchange = updateDownpaymentSummary;
+  if (inInput) inInput.onchange = refreshAvailableRoomsForDates;
+  if (outInput) outInput.onchange = refreshAvailableRoomsForDates;
   if (pwdSeniorCheckbox) pwdSeniorCheckbox.onchange = updateDownpaymentSummary;
   if (payOptionSelect) payOptionSelect.onchange = updateDownpaymentSummary;
   updateDownpaymentSummary();
@@ -762,28 +828,20 @@ export function renderGuestPortal(container, state, helpers) {
     };
   });
 
-  container.querySelectorAll("[data-open-requests]").forEach((btn) => {
-    btn.onclick = () => {
-      helpers.navigateTo("request", { bookingId: btn.dataset.openRequests });
-    };
-  });
-
   document.getElementById("guest-book-form").onsubmit = async (e) => {
     e.preventDefault();
+    const checkIn = document.getElementById("gb-in").value;
+    const checkOut = document.getElementById("gb-out").value;
     const roomId = document.getElementById("gb-room").value;
-    const room = rooms.find((r) => r.id === roomId);
+    const room = currentAvailableRooms.find((r) => r.id === roomId) || rooms.find((r) => r.id === roomId);
     if (!room) return;
 
-    const alreadyTaken = bookings.some(
-      (b) => b.roomId === room.id && (b.status === "reserved" || b.status === "checked_in")
-    );
-    if (alreadyTaken || room.status !== "available") {
-      alert(`Sorry, Room ${room.roomNumber} was just booked by another guest. Please select another room.`);
+    if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
+      alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
+      refreshAvailableRoomsForDates();
       return;
     }
 
-    const checkIn = document.getElementById("gb-in").value;
-    const checkOut = document.getElementById("gb-out").value;
     const nights = computeStayNights(checkIn, checkOut);
     const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
     const isPwdSenior = Boolean(document.getElementById("gb-pwd-senior")?.checked);
@@ -864,7 +922,9 @@ export function renderGuestPortal(container, state, helpers) {
       createdAt: nowIso
     });
 
-    await updateRecord("rooms", room.id, { status: "reserved" });
+    if (checkIn <= today && room.status === "available") {
+      await updateRecord("rooms", room.id, { status: "reserved" });
+    }
 
     showBookingReceiptModal(helpers, {
       booking: createdBooking,
