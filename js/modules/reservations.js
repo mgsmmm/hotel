@@ -142,7 +142,7 @@ export function renderReservations(container, state, helpers) {
                             ? Number(b.roomSubtotal)
                             : Number(room?.rate || 0) * nights;
                         const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
-                        const paidSoFar = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+                        const paidSoFar = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
                         const canAdjustUnpaid = b.status === "reserved" && paidSoFar <= 0;
 
                         const calc = calculateBillBreakdown({
@@ -168,7 +168,7 @@ export function renderReservations(container, state, helpers) {
                           </td>
                           <td class="py-3 text-slate-300 space-y-0.5">
                             <p>${b.checkIn} → ${b.checkOut} (${nights}n)</p>
-                            <p class="text-[11px] text-slate-400">Total: <strong class="text-white font-mono">${fmtMoney(currency, calc.totalBill)}</strong> • Paid: <span class="text-emerald-400 font-mono">${fmtMoney(currency, paidSoFar)}</span></p>
+                            <p class="text-[11px] text-slate-400">Total: <strong class="text-white font-mono">${fmtMoney(currency, calc.totalBill)}</strong> • Deposit/Paid: <span class="text-emerald-400 font-mono">${fmtMoney(currency, paidSoFar)}</span></p>
                             <p class="text-[11px] text-amber-300 font-semibold">Balance Due: <span class="font-mono">${fmtMoney(currency, calc.balanceDue)}</span></p>
                           </td>
                           <td class="py-3">
@@ -340,6 +340,7 @@ export function renderReservations(container, state, helpers) {
       nights,
       roomSubtotal,
       totalAmount: calc.totalBill,
+      depositPaid: 0,
       amountPaid: 0,
       paymentStatus: "pay_upon_checkin",
       status: "reserved"
@@ -355,13 +356,12 @@ export function renderReservations(container, state, helpers) {
     }
   };
 
-  // ADJUST UNPAID RESERVED BOOKING MODAL
   container.querySelectorAll("[data-adjust-b]").forEach((btn) => {
     btn.onclick = () => {
       const b = bookings.find((x) => x.id === btn.dataset.adjustB);
       if (!b) return;
 
-      const paidSoFar = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+      const paidSoFar = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
       if (b.status !== "reserved" || paidSoFar > 0) {
         alert("Only unpaid reserved bookings can be adjusted here.");
         return;
@@ -614,7 +614,7 @@ export function renderReservations(container, state, helpers) {
         Number(b.roomSubtotal || 0) > 0
           ? Number(b.roomSubtotal)
           : nights * Number(room?.rate || 0);
-      const alreadyPaid = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+      const alreadyPaid = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
       const initialDiscount = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
 
       helpers.openModal(`
@@ -708,7 +708,7 @@ export function renderReservations(container, state, helpers) {
             ${
               alreadyPaid > 0
                 ? `<div class="flex justify-between text-sky-400">
-                    <span>Already Paid</span>
+                    <span>Deposit / Already Paid</span>
                     <span class="font-mono">-${fmtMoney(currency, alreadyPaid)}</span>
                   </div>`
                 : ""
