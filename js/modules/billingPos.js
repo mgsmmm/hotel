@@ -8,7 +8,7 @@ const ROLE_LABELS = {
 };
 
 export function renderBillingPos(container, state, helpers, params = {}) {
-  const { user, bookings, folioItems, settings } = state;
+  const { user, rooms = [], bookings = [], folioItems = [], settings = [] } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
@@ -21,11 +21,27 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     : [];
 
   const activeCharges = items.filter((f) => !f.voided);
-  const subtotal = activeCharges.reduce((sum, f) => sum + Number(f.amount || 0), 0);
-  const tax = subtotal * (taxRate / 100);
-  const grandTotal = subtotal + tax;
-  const downpaymentPaid = Number(selectedBooking?.downpaymentPaid || 0);
-  const balanceDue = Math.max(0, grandTotal - downpaymentPaid);
+  const matchingRoom = selectedBooking
+    ? rooms.find((r) => r.id === selectedBooking.roomId || r.roomNumber === selectedBooking.roomNumber)
+    : null;
+  const nights = Math.max(1, Number(selectedBooking?.nights || 1));
+  const fallbackRoomSub = Number(matchingRoom?.rate || 0) * nights;
+
+  const hasRoomFolioItem = activeCharges.some(
+    (f) => f.category === "room_stay" || /room stay/i.test(f.description || "")
+  );
+  const baseRoomSubtotal = !selectedBooking || hasRoomFolioItem
+    ? 0
+    : Number(selectedBooking.roomSubtotal || 0) > 0
+    ? Number(selectedBooking.roomSubtotal)
+    : fallbackRoomSub;
+
+  const addOnSubtotal = activeCharges.reduce((sum, f) => sum + Number(f.amount || 0), 0);
+  const subtotal = Math.round((baseRoomSubtotal + addOnSubtotal) * 100) / 100;
+  const tax = Math.round(subtotal * (taxRate / 100) * 100) / 100;
+  const grandTotal = Math.round((subtotal + tax) * 100) / 100;
+  const downpaymentPaid = Math.round(Number(selectedBooking?.downpaymentPaid || 0) * 100) / 100;
+  const balanceDue = Math.max(0, Math.round((grandTotal - downpaymentPaid) * 100) / 100);
 
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -89,7 +105,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                 <div>
                   <span class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold">Statement of Account</span>
                   <h3 class="text-xl font-bold text-white mt-0.5">Room ${selectedBooking.roomNumber} — ${selectedBooking.guestName}</h3>
-                  <p class="text-xs text-slate-400 mt-1">Stay: ${selectedBooking.checkIn} → ${selectedBooking.checkOut} (${selectedBooking.nights} night(s))</p>
+                  <p class="text-xs text-slate-400 mt-1">Stay: ${selectedBooking.checkIn} → ${selectedBooking.checkOut} (${nights} night(s))</p>
                 </div>
                 <div class="text-right">
                   <p class="text-xs text-slate-400">Remaining Balance Due</p>
@@ -99,7 +115,20 @@ export function renderBillingPos(container, state, helpers, params = {}) {
 
               <div class="my-4 space-y-2 max-h-64 overflow-y-auto pr-1">
                 ${
-                  items.length === 0
+                  baseRoomSubtotal > 0
+                    ? `
+                      <div class="flex items-center justify-between p-3 rounded-xl bg-obsidian/70 border border-slate-800 text-xs">
+                        <div>
+                          <p class="font-medium text-slate-200">Room Stay (${nights} night(s))</p>
+                          <p class="text-[11px] text-slate-500">From reservation rate</p>
+                        </div>
+                        <span class="font-mono font-semibold text-white">${currency}${baseRoomSubtotal.toLocaleString()}</span>
+                      </div>
+                    `
+                    : ""
+                }
+                ${
+                  items.length === 0 && baseRoomSubtotal === 0
                     ? `<p class="text-xs text-slate-500 py-6 text-center">No charges posted yet.</p>`
                     : items
                         .map(
@@ -134,7 +163,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                   <span>${currency}${tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-slate-800/80">
-                  <span>Grand Total</span>
+                  <span>100% of Bill (Grand Total)</span>
                   <span>${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
                 ${
@@ -294,10 +323,10 @@ export function renderBillingPos(container, state, helpers, params = {}) {
           <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
             <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
             <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
-            <p><span class="text-slate-400">Total Stay Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
+            <p><span class="text-slate-400">100% of Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
             ${
               downpaymentPaid > 0
-                ? `<p><span class="text-slate-400">20% Downpayment Paid:</span> <strong class="text-sky-300">${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${selectedBooking.downpaymentReceiptNo || "Paid"})</p>`
+                ? `<p><span class="text-slate-400">20% Downpayment Paid:</span> <strong class="text-sky-300">-${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${selectedBooking.downpaymentReceiptNo || "Paid"})</p>`
                 : ""
             }
             <p><span class="text-slate-400">Balance Settled Now:</span> <strong class="text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
