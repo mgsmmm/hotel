@@ -42,6 +42,9 @@ export function renderBillingPos(container, state, helpers, params = {}) {
   const isPwdSenior = Boolean(
     selectedBooking?.isPwdSenior || Number(selectedBooking?.pwdSeniorDiscount || 0) > 0
   );
+  const paidSoFar = Math.round(
+    Number(selectedBooking?.amountPaid ?? selectedBooking?.downpaymentPaid ?? 0) * 100
+  ) / 100;
 
   const {
     pwdSeniorDiscount,
@@ -49,13 +52,12 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     effectiveTaxRate,
     tax,
     totalBill: grandTotal,
-    paidNow: downpaymentPaid,
-    balanceAfterDownpayment: balanceDue
+    balanceDue
   } = calculateBillBreakdown({
     grossSubtotal,
     taxRate,
     isPwdSenior,
-    amountPaid: selectedBooking?.downpaymentPaid || 0
+    amountPaid: paidSoFar
   });
 
   container.innerHTML = `
@@ -203,11 +205,11 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                   <span>${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
                 ${
-                  downpaymentPaid > 0
+                  paidSoFar > 0
                     ? `
                       <div class="flex justify-between text-sky-400 font-medium">
-                        <span>Less: Downpayment Paid (${selectedBooking.downpaymentReceiptNo || "20% DP"})</span>
-                        <span>-${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                        <span>Less: Paid at Check-In</span>
+                        <span>-${currency}${paidSoFar.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div class="flex justify-between text-sm font-bold text-emerald-400 pt-1.5 border-t border-slate-800/80">
                         <span>Remaining Balance Due</span>
@@ -318,7 +320,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         guestName: selectedBooking.guestName,
         isPwdSenior,
         pwdSeniorDiscount,
-        paymentType: downpaymentPaid > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
+        paymentType: paidSoFar > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
         subtotal,
         tax,
         totalPaid: balanceDue,
@@ -341,6 +343,8 @@ export function renderBillingPos(container, state, helpers, params = {}) {
 
       await updateRecord("bookings", selectedBooking.id, {
         status: "checked_out",
+        amountPaid: grandTotal,
+        paymentStatus: "paid",
         checkedOutBy: user.name,
         checkedOutAt: nowIso
       });
@@ -368,8 +372,8 @@ export function renderBillingPos(container, state, helpers, params = {}) {
             }
             <p><span class="text-slate-400">100% of Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
             ${
-              downpaymentPaid > 0
-                ? `<p><span class="text-slate-400">20% Downpayment Paid:</span> <strong class="text-sky-300">-${currency}${downpaymentPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${selectedBooking.downpaymentReceiptNo || "Paid"})</p>`
+              paidSoFar > 0
+                ? `<p><span class="text-slate-400">Paid at Check-In:</span> <strong class="text-sky-300">-${currency}${paidSoFar.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
                 : ""
             }
             <p><span class="text-slate-400">Balance Settled Now:</span> <strong class="text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
