@@ -33,7 +33,7 @@ export function renderRequests(container, state, helpers, params = {}) {
       <div class="max-w-xl mx-auto bg-panel border border-slate-800 rounded-2xl p-8 text-center shadow-xl">
         <h3 class="text-lg font-bold text-white">Staff Access Only</h3>
         <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
-          Guest service requests are handled directly by hotel staff. Please contact the front desk or housekeeping for room assistance.
+          Guest requests are handled by front desk and housekeeping staff. Please call or approach the front desk for room assistance.
         </p>
       </div>
     `;
@@ -62,7 +62,7 @@ export function renderRequests(container, state, helpers, params = {}) {
         </div>
 
         <h3 class="text-lg font-bold text-white">Log Guest Request</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Record a guest request by room/reservation and track it to completion.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Log a phone or desk request by active room and track it to completion.</p>
 
         <form id="staff-request-form" class="space-y-4">
           <div>
@@ -115,7 +115,7 @@ export function renderRequests(container, state, helpers, params = {}) {
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h3 class="text-lg font-bold text-white">Guest Service Requests</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Manage active requests, update progress, and post add-ons on completion</p>
+            <p class="text-xs text-slate-400 mt-0.5">Update request status and post add-on charges upon completion</p>
           </div>
           <span class="text-xs font-semibold px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
             ${sortedRequests.filter((r) => r.status !== "completed").length} Active Request(s)
