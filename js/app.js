@@ -13,6 +13,7 @@ import { renderRoomGrid } from "./modules/roomGrid.js";
 import { renderReservations } from "./modules/reservations.js";
 import { renderBillingPos } from "./modules/billingPos.js";
 import { renderHousekeeping } from "./modules/housekeeping.js";
+import { renderRequests } from "./modules/request.js";
 import { renderReports } from "./modules/reports.js";
 import { renderAdminSettings } from "./modules/adminSettings.js";
 import { renderGuestPortal } from "./modules/guestPortal.js";
@@ -34,6 +35,7 @@ const MODULE_SEARCH_PLACEHOLDERS = {
   reservations: "Search guest, booking ID, or room...",
   billingPos: "Search folios, guests, or charges...",
   housekeeping: "Search room number or status...",
+  request: "Search room, guest, or request...",
   reports: "Search receipts, logs, or staff...",
   adminSettings: "Search users, roles, or rates...",
   guestPortal: "Search rooms or bookings..."
@@ -384,6 +386,9 @@ function renderActiveModule() {
       break;
     case "housekeeping":
       renderHousekeeping(container, appState, helpers);
+      break;
+    case "request":
+      renderRequests(container, appState, helpers, appState.moduleParams);
       break;
     case "reports":
       renderReports(container, appState, helpers);
@@ -1014,6 +1019,7 @@ async function bootstrap() {
     ["bookings", "bookings"],
     ["folio_items", "folioItems"],
     ["payments", "payments"],
+    ["guest_requests", "guestRequests"],
     ["audit_logs", "auditLogs"],
     ["staff_users", "staffUsers"],
     ["settings", "settings"]
