@@ -1,4 +1,9 @@
 import {
+  getAuth,
+  RecaptchaVerifier,
+  signInWithPhoneNumber
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import {
   ensureSeedData,
   subscribeCollection,
   createRecord,
@@ -21,7 +26,7 @@ import { renderRequests } from "./modules/request.js";
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
 
-// Optional: Add your free EmailJS keys from emailjs.com for live Gmail OTP emails
+// Paste your free EmailJS keys from emailjs.com for live Gmail 6-digit PIN delivery
 const EMAILJS_CONFIG = {
   serviceId: "YOUR_EMAILJS_SERVICE_ID",
   templateId: "YOUR_EMAILJS_TEMPLATE_ID",
@@ -610,22 +615,24 @@ window.openChangePasswordModal = function () {
   };
 };
 
-// Forgot password? (verify via gmail or +63) -> Modify account & password
+// Forgot password? (verify via gmail or +63) -> Send live 6-digit PIN & Reset Password
 window.openGuestPasswordReset = function () {
-  let activeOtp = "";
+  let activeEmailOtp = "";
+  let smsConfirmationResult = null;
+  let verificationChannel = ""; // "gmail" or "sms"
   let matchedGuest = null;
 
   openModal(`
     <div class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">Account &amp; Password Recovery</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Verify using your registered <span class="font-mono">@gmail.com</span> or <span class="font-mono">+63</span> SIM number.</p>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Reset Password</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">@gmail.com</span> or <span class="font-mono">+63</span> SMS.</p>
         </div>
         <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
       </div>
 
-      <!-- STEP 1: ENTER GMAIL OR +63 NUMBER -->
+      <!-- STEP 1: ENTER REGISTERED GMAIL OR +63 NUMBER -->
       <div id="gpr-step-1" class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or +63 Mobile Number</label>
@@ -635,63 +642,31 @@ window.openGuestPasswordReset = function () {
         <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
         <button type="button" id="gpr-send-btn"
           class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
-          Send 6-Digit Verification Code
+          Send 6-Digit PIN
         </button>
       </div>
 
-      <!-- STEP 2: VERIFY OTP & MODIFY ACCOUNT / PASSWORD -->
+      <!-- STEP 2: ENTER 6-DIGIT PIN & NEW PASSWORD -->
       <form id="gpr-step-2" class="hidden space-y-3">
         <p id="gpr-sent-info" class="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5"></p>
 
         <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">6-Digit Verification Code</label>
-          <input id="gpr-otp" type="text" maxlength="6" required placeholder="123456"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">6-Digit PIN</label>
+          <input id="gpr-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="000000"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
 
-        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Modify Account &amp; Password</p>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Full Name</label>
-              <input id="gpr-edit-name" type="text" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
-              <input id="gpr-edit-username" type="text" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail (@gmail.com)</label>
-              <input id="gpr-edit-email" type="email" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">PH Mobile (+63)</label>
-              <input id="gpr-edit-phone" type="tel" required
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-              New Password <span class="text-slate-400">(leave blank to keep current password)</span>
-            </label>
-            <input id="gpr-new-pass" type="password" minlength="6" placeholder="Enter new password"
-              class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-          </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">New Password</label>
+          <input id="gpr-new-pass" type="password" required minlength="6" placeholder="At least 6 characters"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
 
         <p id="gpr-err-2" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
 
-        <button type="submit"
+        <button type="submit" id="gpr-save-btn"
           class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
-          Verify &amp; Save Account Changes
+          Verify PIN &amp; Reset Password
         </button>
       </form>
     </div>
@@ -700,6 +675,7 @@ window.openGuestPasswordReset = function () {
   document.getElementById("close-gpr-modal").onclick = closeModal;
 
   document.getElementById("gpr-send-btn").onclick = async () => {
+    const sendBtn = document.getElementById("gpr-send-btn");
     const rawInput = document.getElementById("gpr-contact").value.trim();
     const err1 = document.getElementById("gpr-err-1");
     err1.classList.add("hidden");
@@ -725,12 +701,21 @@ window.openGuestPasswordReset = function () {
       return;
     }
 
-    activeOtp = String(Math.floor(100000 + Math.random() * 900000));
-    const sentInfo = document.getElementById("gpr-sent-info");
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending PIN...";
 
-    if (isGmail && EMAILJS_CONFIG.serviceId !== "YOUR_EMAILJS_SERVICE_ID") {
-      try {
-        await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+    try {
+      const sentInfo = document.getElementById("gpr-sent-info");
+
+      if (isGmail) {
+        if (EMAILJS_CONFIG.serviceId === "YOUR_EMAILJS_SERVICE_ID") {
+          throw new Error("Paste your EmailJS Service ID, Template ID, and Public Key into EMAILJS_CONFIG in js/app.js.");
+        }
+
+        verificationChannel = "gmail";
+        activeEmailOtp = String(Math.floor(100000 + Math.random() * 900000));
+
+        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -740,100 +725,95 @@ window.openGuestPasswordReset = function () {
             template_params: {
               to_email: matchedGuest.email,
               guest_name: matchedGuest.name || matchedGuest.username,
-              otp_code: activeOtp
+              otp_code: activeEmailOtp
             }
           })
         });
-        sentInfo.textContent = `Verification code sent to ${matchedGuest.email}.`;
-      } catch {
-        sentInfo.textContent = `Verification code for ${matchedGuest.email}: ${activeOtp}`;
+
+        if (!res.ok) {
+          throw new Error("Failed to send Gmail PIN: " + (await res.text()));
+        }
+
+        sentInfo.textContent = `Live 6-digit PIN sent to ${matchedGuest.email}. Check your inbox or Spam folder.`;
+      } else {
+        verificationChannel = "sms";
+        const auth = getAuth();
+
+        if (!window.hotelRecaptchaVerifier) {
+          window.hotelRecaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+            size: "invisible"
+          });
+        }
+
+        smsConfirmationResult = await signInWithPhoneNumber(
+          auth,
+          normalizedPhone,
+          window.hotelRecaptchaVerifier
+        );
+
+        sentInfo.textContent = `Live 6-digit SMS PIN sent to ${normalizedPhone}. Check your phone messages.`;
       }
-    } else {
-      const targetLabel = isGmail ? matchedGuest.email : normalizedPhone;
-      sentInfo.textContent = `Verification code for ${targetLabel}: ${activeOtp}`;
+
+      document.getElementById("gpr-step-1").classList.add("hidden");
+      document.getElementById("gpr-step-2").classList.remove("hidden");
+    } catch (err) {
+      err1.textContent = err?.message || "Failed to send 6-digit PIN.";
+      err1.classList.remove("hidden");
+      if (window.hotelRecaptchaVerifier) {
+        try { window.hotelRecaptchaVerifier.clear(); } catch {}
+        window.hotelRecaptchaVerifier = null;
+      }
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Send 6-Digit PIN";
     }
-
-    document.getElementById("gpr-edit-name").value = matchedGuest.name || "";
-    document.getElementById("gpr-edit-username").value = matchedGuest.username || "";
-    document.getElementById("gpr-edit-email").value = matchedGuest.email || "";
-    document.getElementById("gpr-edit-phone").value = matchedGuest.phone || "";
-
-    document.getElementById("gpr-step-1").classList.add("hidden");
-    document.getElementById("gpr-step-2").classList.remove("hidden");
   };
 
   document.getElementById("gpr-step-2").onsubmit = async (e) => {
     e.preventDefault();
+    const saveBtn = document.getElementById("gpr-save-btn");
     const enteredOtp = document.getElementById("gpr-otp").value.trim();
-    const newName = document.getElementById("gpr-edit-name").value.trim();
-    const newUsername = document.getElementById("gpr-edit-username").value.trim();
-    const newEmail = document.getElementById("gpr-edit-email").value.trim();
-    const rawNewPhone = document.getElementById("gpr-edit-phone").value.trim();
     const newPass = document.getElementById("gpr-new-pass").value.trim();
     const err2 = document.getElementById("gpr-err-2");
     err2.classList.add("hidden");
 
-    if (enteredOtp !== activeOtp) {
-      err2.textContent = "Invalid 6-digit verification code.";
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Verifying PIN...";
+
+    try {
+      if (verificationChannel === "gmail") {
+        if (enteredOtp !== activeEmailOtp) {
+          throw new Error("Invalid 6-digit Gmail PIN.");
+        }
+      } else if (verificationChannel === "sms") {
+        if (!smsConfirmationResult) {
+          throw new Error("SMS PIN expired. Request a new PIN.");
+        }
+        await smsConfirmationResult.confirm(enteredOtp);
+      }
+
+      const hashed = await hashPassword(newPass);
+      await updateRecord("staff_users", matchedGuest.id, { password: hashed });
+
+      await createRecord("audit_logs", {
+        action: "Reset Guest Password",
+        target: matchedGuest.username,
+        details: `Verified 6-digit PIN via ${verificationChannel === "sms" ? "+63 SMS" : "Gmail"}`,
+        actorName: matchedGuest.name || matchedGuest.username,
+        actorUsername: matchedGuest.username,
+        actorRole: ROLE_LABELS.guest,
+        createdAt: new Date().toISOString()
+      });
+
+      closeModal();
+      alert(`Password updated for "${matchedGuest.username}". You can now sign in.`);
+    } catch (err) {
+      err2.textContent = err?.message || "Invalid 6-digit PIN.";
       err2.classList.remove("hidden");
-      return;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Verify PIN & Reset Password";
     }
-
-    if (!newName || !newUsername) {
-      err2.textContent = "Full name and username cannot be empty.";
-      err2.classList.remove("hidden");
-      return;
-    }
-
-    if (!isValidGmail(newEmail)) {
-      err2.textContent = "Email must be a valid @gmail.com address.";
-      err2.classList.remove("hidden");
-      return;
-    }
-
-    const formattedPhone = normalizePhPhone(rawNewPhone);
-    if (!formattedPhone) {
-      err2.textContent = "Mobile number must be a valid Philippine +63 number (+639XXXXXXXXX).";
-      err2.classList.remove("hidden");
-      return;
-    }
-
-    const usernameTaken = (appState.staffUsers || []).some(
-      (u) =>
-        u.id !== matchedGuest.id &&
-        String(u.username || "").trim().toLowerCase() === newUsername.toLowerCase()
-    );
-    if (usernameTaken) {
-      err2.textContent = "That username is already taken by another account.";
-      err2.classList.remove("hidden");
-      return;
-    }
-
-    const updates = {
-      name: newName,
-      username: newUsername,
-      email: newEmail,
-      phone: formattedPhone
-    };
-
-    if (newPass) {
-      updates.password = await hashPassword(newPass);
-    }
-
-    await updateRecord("staff_users", matchedGuest.id, updates);
-
-    await createRecord("audit_logs", {
-      action: "Verified Guest Account Update",
-      target: newUsername,
-      details: newPass ? "Updated account details & password via OTP" : "Updated account details via OTP",
-      actorName: newName,
-      actorUsername: newUsername,
-      actorRole: ROLE_LABELS.guest,
-      createdAt: new Date().toISOString()
-    });
-
-    closeModal();
-    alert(`Account "${newUsername}" updated successfully. You can now sign in.`);
   };
 };
 
