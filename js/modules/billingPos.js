@@ -1,4 +1,5 @@
 import { createRecord, updateRecord } from "../services/db.js";
+import { calculateBillBreakdown } from "./guestPortal.js";
 
 const ROLE_LABELS = {
   admin: "Administrator",
@@ -37,15 +38,28 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     : fallbackRoomSub;
 
   const addOnSubtotal = activeCharges.reduce((sum, f) => sum + Number(f.amount || 0), 0);
-  const subtotal = Math.round((baseRoomSubtotal + addOnSubtotal) * 100) / 100;
-  const tax = Math.round(subtotal * (taxRate / 100) * 100) / 100;
-  const grandTotal = Math.round((subtotal + tax) * 100) / 100;
-  const downpaymentPaid = Math.round(Number(selectedBooking?.downpaymentPaid || 0) * 100) / 100;
-  const balanceDue = Math.max(0, Math.round((grandTotal - downpaymentPaid) * 100) / 100);
+  const grossSubtotal = Math.round((baseRoomSubtotal + addOnSubtotal) * 100) / 100;
+  const isPwdSenior = Boolean(
+    selectedBooking?.isPwdSenior || Number(selectedBooking?.pwdSeniorDiscount || 0) > 0
+  );
+
+  const {
+    pwdSeniorDiscount,
+    discountedSubtotal: subtotal,
+    effectiveTaxRate,
+    tax,
+    totalBill: grandTotal,
+    paidNow: downpaymentPaid,
+    balanceAfterDownpayment: balanceDue
+  } = calculateBillBreakdown({
+    grossSubtotal,
+    taxRate,
+    isPwdSenior,
+    amountPaid: selectedBooking?.downpaymentPaid || 0
+  });
 
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Left: Folio Selection & Incidental POS -->
       <div class="lg:col-span-5 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
           <h3 class="text-base font-bold text-white mb-1">Active Guest Folio</h3>
@@ -95,7 +109,6 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         </div>
       </div>
 
-      <!-- Right: Statement of Account & Settlement -->
       <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6">
         ${
           !selectedBooking
@@ -104,7 +117,16 @@ export function renderBillingPos(container, state, helpers, params = {}) {
               <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
                 <div>
                   <span class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold">Statement of Account</span>
-                  <h3 class="text-xl font-bold text-white mt-0.5">Room ${selectedBooking.roomNumber} — ${selectedBooking.guestName}</h3>
+                  <div class="flex items-center gap-2 flex-wrap mt-0.5">
+                    <h3 class="text-xl font-bold text-white">Room ${selectedBooking.roomNumber} — ${selectedBooking.guestName}</h3>
+                    ${
+                      isPwdSenior
+                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                            PWD / Senior${selectedBooking.pwdSeniorId ? ` • ${selectedBooking.pwdSeniorId}` : ""}
+                          </span>`
+                        : ""
+                    }
+                  </div>
                   <p class="text-xs text-slate-400 mt-1">Stay: ${selectedBooking.checkIn} → ${selectedBooking.checkOut} (${nights} night(s))</p>
                 </div>
                 <div class="text-right">
@@ -155,11 +177,25 @@ export function renderBillingPos(container, state, helpers, params = {}) {
 
               <div class="border-t border-slate-800 pt-4 space-y-1.5 text-xs">
                 <div class="flex justify-between text-slate-400">
-                  <span>Subtotal</span>
-                  <span>${currency}${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                  <span>Gross Subtotal</span>
+                  <span>${currency}${grossSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
+                ${
+                  isPwdSenior
+                    ? `
+                      <div class="flex justify-between text-violet-300 font-medium">
+                        <span>PWD / Senior Discount (20%)</span>
+                        <span>-${currency}${pwdSeniorDiscount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div class="flex justify-between text-slate-400">
+                        <span>Net Subtotal</span>
+                        <span>${currency}${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    `
+                    : ""
+                }
                 <div class="flex justify-between text-slate-400">
-                  <span>VAT / Service Tax (${taxRate}%)</span>
+                  <span>VAT / Service Tax (${effectiveTaxRate}%)</span>
                   <span>${currency}${tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-slate-800/80">
@@ -280,6 +316,9 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         bookingId: selectedBooking.id,
         roomNumber: selectedBooking.roomNumber,
         guestName: selectedBooking.guestName,
+        isPwdSenior,
+        pwdSeniorId: selectedBooking.pwdSeniorId || "",
+        pwdSeniorDiscount,
         paymentType: downpaymentPaid > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
         subtotal,
         tax,
@@ -323,6 +362,11 @@ export function renderBillingPos(container, state, helpers, params = {}) {
           <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
             <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
             <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
+            ${
+              isPwdSenior
+                ? `<p><span class="text-slate-400">PWD / Senior Discount (20%):</span> <strong class="text-violet-300">-${currency}${pwdSeniorDiscount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
+                : ""
+            }
             <p><span class="text-slate-400">100% of Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
             ${
               downpaymentPaid > 0
