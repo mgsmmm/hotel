@@ -331,11 +331,6 @@ export function renderRoomGrid(container, state, helpers) {
                                 ? `<button data-rush="${room.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] cursor-pointer">Rush</button>`
                                 : ""
                             }
-                            ${
-                              canManageRooms
-                                ? `<button data-edit-tier-preview="${escapeAttr(tierLabel)}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer">Edit Tier Preview</button>`
-                                : ""
-                            }
                           </div>
                         </div>
                       `;
