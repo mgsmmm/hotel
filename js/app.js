@@ -21,13 +21,11 @@ import { renderGuestPortal } from "./modules/guestPortal.js";
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
 
-// blank devID = default (i think) ps. but so far it works
 const TEXTBEE_CONFIG = {
   apiKey: "txb_x3quJDVDlTyNwLAcjiPwKsXD59lAUwFk",
   deviceId: ""
 };
 
-// Google Apps Script Web App URL
 const GMAIL_OTP_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwgmKcZ5kV0rGjIGm5REvR3iMh4j1wqUZ5xTGA_5gf8LdsN4TcYyCH8-kPzjJFMc2jn/exec";
 
 const MODULE_SEARCH_PLACEHOLDERS = {
@@ -54,7 +52,7 @@ const NAV_CONFIG = {
     { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
     { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Room turnover queue, rush cleans & maintenance status" },
-    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Manage verified guest service requests & add-ons" },
+    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Log and manage guest service requests & add-ons" },
     { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Collected revenue, payment receipts & staff activity audit logs" },
     { id: "adminSettings", label: "Admin Panel (Users & Rates)", title: "Admin Panel", subtitle: "Manage room rates, hotel tax settings & user accounts" },
     { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Preview room categories, reserve a room & track stay charges" }
@@ -64,7 +62,7 @@ const NAV_CONFIG = {
     { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
     { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Monitor room readiness and flag rush cleans" },
-    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Manage verified guest service requests & add-ons" },
+    { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Log and manage guest service requests & add-ons" },
     { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Payment receipts & staff activity audit logs" }
   ],
   housekeeping: [
@@ -108,11 +106,6 @@ function parseStrict11DigitPhPhone(raw) {
     };
   }
   return null;
-}
-
-function normalizePhPhone(raw) {
-  const parsed = parseStrict11DigitPhPhone(raw);
-  return parsed ? parsed.intl13 : "";
 }
 
 function isValidGmail(email) {
@@ -615,7 +608,6 @@ window.doSignup = async function () {
   }
 };
 
-// Change Password for ANY logged-in user
 window.openChangePasswordModal = function () {
   if (!appState.user) return;
   const isGuest = appState.user.role === "guest";
@@ -714,7 +706,6 @@ window.openChangePasswordModal = function () {
   };
 };
 
-// Forgot password? (verify via gmail or signed-up 11-digit 09XXXXXXXXX SMS)
 window.openGuestPasswordReset = function () {
   let activeOtp = "";
   let verificationChannel = "";
@@ -730,7 +721,6 @@ window.openGuestPasswordReset = function () {
         <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
       </div>
 
-      <!-- STEP 1 -->
       <div id="gpr-step-1" class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
@@ -744,7 +734,6 @@ window.openGuestPasswordReset = function () {
         </button>
       </div>
 
-      <!-- STEP 2 -->
       <form id="gpr-step-2" class="hidden space-y-3">
         <p id="gpr-sent-info" class="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5"></p>
 
