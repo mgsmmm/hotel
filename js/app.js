@@ -737,18 +737,23 @@ window.openGuestPasswordReset = function () {
       } else {
         verificationChannel = "sms";
 
+        const smsPayload = {
+          recipients: [normalizedPhone],
+          message: `Hotel MS Password Reset PIN: ${activeOtp}`
+        };
+        if (TEXTBEE_CONFIG.deviceId) {
+          smsPayload.deviceId = TEXTBEE_CONFIG.deviceId;
+        }
+
         const smsRes = await fetch(
-          `https://api.textbee.dev/api/v1/gateway/devices/${TEXTBEE_CONFIG.deviceId}/send-sms`,
+          "https://api.textbee.dev/api/v1/gateway/send-sms",
           {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "x-api-key": TEXTBEE_CONFIG.apiKey
             },
-            body: JSON.stringify({
-              recipients: [normalizedPhone],
-              message: `Hotel MS Password Reset PIN: ${activeOtp}`
-            })
+            body: JSON.stringify(smsPayload)
           }
         );
 
