@@ -462,7 +462,7 @@ export function renderGuestPortal(container, state, helpers) {
           </div>
 
           <!-- 100% BILL -> -20% DOWNPAYMENT -> TOTAL BALANCE AFTER DOWNPAYMENT (100% - 20%) -->
-          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
+          <div class="p-2.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
             <div class="flex justify-between text-slate-400">
               <span id="dp-nights-label">Room Rate (1 night)</span>
               <span id="dp-subtotal" class="font-mono text-slate-200">${currency}0.00</span>
