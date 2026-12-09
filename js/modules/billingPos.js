@@ -1,154 +1,292 @@
 import { createRecord, updateRecord } from "../services/db.js";
 
+const ROLE_LABELS = {
+  admin: "Administrator",
+  front_desk: "Front Desk Staff",
+  housekeeping: "Housekeeping Staff",
+  guest: "Hotel Guest"
+};
+
 export function renderBillingPos(container, state, helpers, params = {}) {
   const { user, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
-  const isHkOnly = user.role === "housekeeping";
-  const canSettle = ["admin", "front_desk"].includes(user.role);
-  const canVoid = user.role === "admin";
 
   const activeBookings = bookings.filter((b) => b.status === "checked_in");
-  if (activeBookings.length === 0) {
-    container.innerHTML = `<div class="bg-panel border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">No checked-in guests right now.</div>`;
-    return;
-  }
+  const selectedBooking =
+    activeBookings.find((b) => b.id === params.bookingId) || activeBookings[0] || null;
 
-  const selectedId =
-    params.bookingId && activeBookings.some((b) => b.id === params.bookingId)
-      ? params.bookingId
-      : activeBookings[0].id;
-  const currentBooking = activeBookings.find((b) => b.id === selectedId);
-  const items = folioItems.filter((f) => f.bookingId === currentBooking.id);
-  const subtotal = items.filter((f) => !f.voided).reduce((s, f) => s + Number(f.amount || 0), 0);
+  const items = selectedBooking
+    ? folioItems.filter((f) => f.bookingId === selectedBooking.id)
+    : [];
+
+  const activeCharges = items.filter((f) => !f.voided);
+  const subtotal = activeCharges.reduce((sum, f) => sum + Number(f.amount || 0), 0);
   const tax = subtotal * (taxRate / 100);
   const grandTotal = subtotal + tax;
 
   container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Folio Selection & Incidental POS -->
+      <div class="lg:col-span-5 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Active Guest Folio</label>
-          <select id="folio-select" class="w-full px-3 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
-            ${activeBookings
-              .map((b) => `<option value="${b.id}" ${b.id === selectedId ? "selected" : ""}>Room ${b.roomNumber} — ${b.guestName}</option>`)
-              .join("")}
+          <h3 class="text-base font-bold text-white mb-1">Active Guest Folio</h3>
+          <p class="text-xs text-slate-400 mb-3">Select an occupied room to post charges or settle bill</p>
+          <select id="folio-booking-select" class="w-full px-3 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+            ${
+              activeBookings.length === 0
+                ? `<option value="">No checked-in guests right now</option>`
+                : activeBookings
+                    .map(
+                      (b) =>
+                        `<option value="${b.id}" ${selectedBooking?.id === b.id ? "selected" : ""}>Room ${b.roomNumber} — ${b.guestName}</option>`
+                    )
+                    .join("")
+            }
           </select>
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-          <h3 class="text-sm font-bold text-white mb-1">${isHkOnly ? "Log Minibar / Damage" : "Post Incidental Charge"}</h3>
-          <form id="charge-form" class="space-y-3 mt-3">
-            <select id="ch-cat" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
-              <option value="food_minibar">Minibar / Snacks</option>
-              <option value="damage_fee">Room Damage / Missing Item</option>
-              ${!isHkOnly ? `<option value="room_service">Room Service / Dining</option>` : ""}
-            </select>
-            <input id="ch-desc" required placeholder="Item description" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
-            <input id="ch-amt" type="number" min="1" step="0.01" required placeholder="Amount (${currency})" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
-            <button type="submit" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Add to Folio</button>
+          <h3 class="text-base font-bold text-white mb-1">Add Incidental / POS Charge</h3>
+          <p class="text-xs text-slate-400 mb-4">Post room service, minibar, laundry, or damage fees</p>
+
+          <form id="pos-charge-form" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Charge Category</label>
+              <select id="pos-cat" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
+                <option value="food_beverage">Food & Beverage / Room Service</option>
+                <option value="minibar">Minibar</option>
+                <option value="laundry">Laundry & Pressing</option>
+                <option value="extra_bed">Extra Bed / Towels</option>
+                <option value="damage_fee">Incident / Damage Fee</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Item Description</label>
+              <input id="pos-desc" required placeholder="e.g. Club Sandwich + Iced Tea" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Amount (${currency})</label>
+              <input id="pos-amount" type="number" min="1" step="0.01" required placeholder="350" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+            </div>
+            <button type="submit" ${!selectedBooking ? "disabled" : ""}
+              class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer">
+              Post Charge to Folio
+            </button>
           </form>
         </div>
       </div>
 
-      <div class="lg:col-span-2 bg-panel border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
-        <div>
-          <div class="flex justify-between items-start pb-4 border-b border-slate-800">
-            <div>
-              <h3 class="text-lg font-bold text-white">Room ${currentBooking.roomNumber} — ${currentBooking.guestName}</h3>
-              <p class="text-xs text-slate-400">Stay: ${currentBooking.checkIn} to ${currentBooking.checkOut}</p>
-            </div>
-          </div>
-          <table class="w-full text-left text-xs mt-4">
-            <thead>
-              <tr class="border-b border-slate-800 text-slate-400">
-                <th class="pb-2">Description</th>
-                <th class="pb-2">Posted By</th>
-                <th class="pb-2 text-right">Amount</th>
-                ${canVoid ? `<th class="pb-2 text-right">Admin</th>` : ""}
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-800/60">
-              ${items
-                .map(
-                  (i) => `
-                  <tr class="${i.voided ? "opacity-40 line-through" : ""}">
-                    <td class="py-3 text-slate-200">${i.description}</td>
-                    <td class="py-3 text-slate-400">${i.addedBy}</td>
-                    <td class="py-3 text-right font-mono text-white">${currency}${Number(i.amount).toLocaleString()}</td>
-                    ${
-                      canVoid
-                        ? `<td class="py-3 text-right">${!i.voided ? `<button data-void="${i.id}" class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 cursor-pointer">Void</button>` : "Voided"}</td>`
-                        : ""
-                    }
-                  </tr>
-                `
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
+      <!-- Right: Statement of Account & Settlement -->
+      <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6">
+        ${
+          !selectedBooking
+            ? `<div class="py-16 text-center text-sm text-slate-400">Check in a guest first to generate an active billing folio.</div>`
+            : `
+              <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
+                <div>
+                  <span class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold">Statement of Account</span>
+                  <h3 class="text-xl font-bold text-white mt-0.5">Room ${selectedBooking.roomNumber} — ${selectedBooking.guestName}</h3>
+                  <p class="text-xs text-slate-400 mt-1">Stay: ${selectedBooking.checkIn} → ${selectedBooking.checkOut} (${selectedBooking.nights} night(s))</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-xs text-slate-400">Balance Due</p>
+                  <p class="text-2xl font-bold text-emerald-400">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                </div>
+              </div>
 
-        <div class="mt-6 pt-4 border-t border-slate-800">
-          <div class="flex justify-between text-xs text-slate-400 mb-1">
-            <span>Subtotal</span><span>${currency}${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-          </div>
-          <div class="flex justify-between text-xs text-slate-400 mb-2">
-            <span>Tax (${taxRate}%)</span><span>${currency}${tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-          </div>
-          <div class="flex justify-between text-base font-bold text-white mb-4">
-            <span>Total Due</span><span class="text-sky-400">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-          </div>
-          ${
-            canSettle
-              ? `<div class="flex gap-2 justify-end">
+              <div class="my-4 space-y-2 max-h-64 overflow-y-auto pr-1">
+                ${
+                  items.length === 0
+                    ? `<p class="text-xs text-slate-500 py-6 text-center">No charges posted yet.</p>`
+                    : items
+                        .map(
+                          (f) => `
+                          <div class="flex items-center justify-between p-3 rounded-xl bg-obsidian/70 border border-slate-800 text-xs ${f.voided ? "opacity-45 line-through" : ""}">
+                            <div>
+                              <p class="font-medium text-slate-200">${f.description}</p>
+                              <p class="text-[11px] text-slate-500">Added by ${f.addedBy || "Staff"}${f.voided ? ` • Voided by ${f.voidedBy || "Staff"}` : ""}</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                              <span class="font-mono font-semibold text-white">${currency}${Number(f.amount).toLocaleString()}</span>
+                              ${
+                                !f.voided
+                                  ? `<button data-void-item="${f.id}" class="text-[11px] text-rose-400 hover:underline cursor-pointer">Void</button>`
+                                  : `<span class="text-[10px] text-rose-400">VOID</span>`
+                              }
+                            </div>
+                          </div>
+                        `
+                        )
+                        .join("")
+                }
+              </div>
+
+              <div class="border-t border-slate-800 pt-4 space-y-1.5 text-xs">
+                <div class="flex justify-between text-slate-400">
+                  <span>Subtotal</span>
+                  <span>${currency}${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div class="flex justify-between text-slate-400">
+                  <span>VAT / Service Tax (${taxRate}%)</span>
+                  <span>${currency}${tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-slate-800/80">
+                  <span>Grand Total</span>
+                  <span>${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                </div>
+              </div>
+
+              <form id="settle-form" class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <label class="text-xs text-slate-400">Payment Method:</label>
                   <select id="pay-method" class="px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
-                    <option>Cash</option>
-                    <option>Credit / Debit Card</option>
-                    <option>GCash / E-Wallet</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Credit / Debit Card">Credit / Debit Card</option>
+                    <option value="GCash / E-Wallet">GCash / E-Wallet</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
                   </select>
-                  <button id="settle-btn" class="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer">Settle & Check Out</button>
-                </div>`
-              : `<p class="text-xs text-amber-300/80 text-right">Read-only folio totals for Housekeeping.</p>`
-          }
-        </div>
+                </div>
+                <button type="submit"
+                  class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer shadow-lg shadow-emerald-500/20">
+                  Settle Bill & Check Out Guest
+                </button>
+              </form>
+            `
+        }
       </div>
     </div>
   `;
 
-  document.getElementById("folio-select").onchange = (e) => helpers.navigateTo("billingPos", { bookingId: e.target.value });
-  document.getElementById("charge-form").onsubmit = async (e) => {
-    e.preventDefault();
-    await createRecord("folio_items", {
-      bookingId: currentBooking.id,
-      roomNumber: currentBooking.roomNumber,
-      description: document.getElementById("ch-desc").value.trim(),
-      amount: Number(document.getElementById("ch-amt").value),
-      category: document.getElementById("ch-cat").value,
-      addedBy: user.name,
-      voided: false,
-      createdAt: new Date().toISOString()
-    });
-  };
-  container.querySelectorAll("[data-void]").forEach((btn) => {
-    btn.onclick = () => updateRecord("folio_items", btn.dataset.void, { voided: true });
+  const sel = document.getElementById("folio-booking-select");
+  if (sel) {
+    sel.onchange = () => helpers.navigateTo("billingPos", { bookingId: sel.value });
+  }
+
+  const posForm = document.getElementById("pos-charge-form");
+  if (posForm && selectedBooking) {
+    posForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const desc = document.getElementById("pos-desc").value.trim();
+      const amount = Number(document.getElementById("pos-amount").value);
+      const category = document.getElementById("pos-cat").value;
+      const roleLabel = ROLE_LABELS[user.role] || user.role;
+
+      await createRecord("folio_items", {
+        bookingId: selectedBooking.id,
+        roomNumber: selectedBooking.roomNumber,
+        description: desc,
+        amount,
+        category,
+        addedBy: user.name,
+        addedByRole: roleLabel,
+        voided: false,
+        createdAt: new Date().toISOString()
+      });
+
+      await createRecord("audit_logs", {
+        action: "Posted Charge",
+        target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
+        details: `${desc} — ${currency}${amount.toLocaleString()}`,
+        actorName: user.name,
+        actorUsername: user.username,
+        actorRole: roleLabel,
+        createdAt: new Date().toISOString()
+      });
+    };
+  }
+
+  container.querySelectorAll("[data-void-item]").forEach((btn) => {
+    btn.onclick = async () => {
+      const targetItem = items.find((x) => x.id === btn.dataset.voidItem);
+      const roleLabel = ROLE_LABELS[user.role] || user.role;
+
+      await updateRecord("folio_items", btn.dataset.voidItem, {
+        voided: true,
+        voidedBy: user.name,
+        voidedByRole: roleLabel
+      });
+
+      if (targetItem) {
+        await createRecord("audit_logs", {
+          action: "Voided Charge",
+          target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
+          details: `${targetItem.description} (${currency}${Number(targetItem.amount).toLocaleString()})`,
+          actorName: user.name,
+          actorUsername: user.username,
+          actorRole: roleLabel,
+          createdAt: new Date().toISOString()
+        });
+      }
+    };
   });
-  const settleBtn = document.getElementById("settle-btn");
-  if (settleBtn) {
-    settleBtn.onclick = async () => {
+
+  const settleForm = document.getElementById("settle-form");
+  if (settleForm && selectedBooking) {
+    settleForm.onsubmit = async (e) => {
+      e.preventDefault();
       const method = document.getElementById("pay-method").value;
+      const receiptNo = "OR-" + Math.floor(100000 + Math.random() * 900000);
+      const roleLabel = ROLE_LABELS[user.role] || user.role;
+      const nowIso = new Date().toISOString();
+
       await createRecord("payments", {
-        bookingId: currentBooking.id,
-        roomNumber: currentBooking.roomNumber,
-        guestName: currentBooking.guestName,
-        amountPaid: grandTotal,
+        receiptNo,
+        bookingId: selectedBooking.id,
+        roomNumber: selectedBooking.roomNumber,
+        guestName: selectedBooking.guestName,
+        subtotal,
+        tax,
+        totalPaid: grandTotal,
         method,
         processedBy: user.name,
-        paidAt: new Date().toISOString()
+        processedUsername: user.username,
+        processedRole: roleLabel,
+        paidAt: nowIso
       });
-      await updateRecord("bookings", currentBooking.id, { status: "checked_out" });
-      await updateRecord("rooms", currentBooking.roomId, { status: "dirty", rush: true });
-      alert(`Settled ${currency}${grandTotal.toFixed(2)} via ${method}. Room ${currentBooking.roomNumber} queued for Housekeeping.`);
+
+      await createRecord("audit_logs", {
+        action: "Settled Payment & Check-Out",
+        target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
+        details: `${receiptNo} • ${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })} via ${method}`,
+        actorName: user.name,
+        actorUsername: user.username,
+        actorRole: roleLabel,
+        createdAt: nowIso
+      });
+
+      await updateRecord("bookings", selectedBooking.id, {
+        status: "checked_out",
+        checkedOutBy: user.name,
+        checkedOutAt: nowIso
+      });
+
+      if (selectedBooking.roomId) {
+        await updateRecord("rooms", selectedBooking.roomId, {
+          status: "dirty",
+          rush: true,
+          updatedBy: user.name
+        });
+      }
+
+      helpers.openModal(`
+        <div class="text-center space-y-3">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-300 text-xl font-bold">✓</div>
+          <h3 class="text-lg font-bold text-white">Payment Settled & Checked Out</h3>
+          <p class="text-xs text-slate-400">Official Receipt: <span class="font-mono text-sky-300">${receiptNo}</span></p>
+          <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
+            <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
+            <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
+            <p><span class="text-slate-400">Total Paid:</span> <strong class="text-emerald-400">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
+            <p><span class="text-slate-400">Processed By:</span> <strong class="text-sky-300">${user.name}</strong> <span class="text-slate-400">(${roleLabel})</span></p>
+          </div>
+          <button id="close-receipt-modal" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Done</button>
+        </div>
+      `);
+      document.getElementById("close-receipt-modal").onclick = () => {
+        helpers.closeModal();
+        helpers.navigateTo("roomGrid");
+      };
     };
   }
 }
