@@ -1,49 +1,144 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+
 :root {
-  --bg-canvas: #f4f6f9;
+  /* Warm Architectural Stone & Linen Palette (Light Mode) */
+  --bg-canvas: #f7f6f2;
   --bg-panel: #ffffff;
-  --bg-card: #f8fafc;
+  --bg-card: #f1efe9;
+  --border-subtle: #e5e2d9;
+  --brand-primary: #0f766e;      /* Deep Hospitality Teal */
+  --brand-primary-hover: #115e59;
+  --brand-tint: rgba(15, 118, 110, 0.09);
+  --brand-border: rgba(15, 118, 110, 0.28);
 }
 
 html.dark {
-  --bg-canvas: #090d16;
-  --bg-panel: #111827;
-  --bg-card: #1a2234;
+  /* Warm Espresso Charcoal & Brass Palette (Dark Mode) */
+  --bg-canvas: #121210;
+  --bg-panel: #1a1917;
+  --bg-card: #242320;
+  --border-subtle: #2e2c28;
+  --brand-primary: #2dd4bf;
+  --brand-primary-hover: #14b8a6;
+  --brand-tint: rgba(45, 212, 191, 0.11);
+  --brand-border: rgba(45, 212, 191, 0.26);
 }
 
-/* Soft, eye-friendly Light Mode overrides for dynamic module cards */
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Refine overly bubbly AI corners into crisp architectural radii */
+.rounded-2xl {
+  border-radius: 0.75rem !important; /* 12px instead of 16px */
+}
+
+.rounded-xl {
+  border-radius: 0.5rem !important;  /* 8px instead of 12px */
+}
+
+/* Subtle physical depth on cards & modals instead of flat borders */
+.bg-panel {
+  box-shadow: 0 1px 2px rgba(24, 23, 20, 0.04), 0 1px 3px rgba(24, 23, 20, 0.03);
+}
+
+html.dark .bg-panel {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Replace generic Tailwind Sky Blue accents with Bespoke Hospitality Teal */
+.bg-sky-600,
+.bg-sky-500 {
+  background-color: var(--brand-primary) !important;
+}
+
+.hover\:bg-sky-500:hover,
+.hover\:bg-sky-400:hover {
+  background-color: var(--brand-primary-hover) !important;
+}
+
+.bg-sky-500\/15,
+.bg-sky-500\/10 {
+  background-color: var(--brand-tint) !important;
+}
+
+.border-sky-500\/30,
+.border-sky-500\/25,
+.border-sky-400 {
+  border-color: var(--brand-border) !important;
+}
+
+.text-sky-600,
+.text-sky-400 {
+  color: var(--brand-primary) !important;
+}
+
+.bg-sky-400 {
+  background-color: var(--brand-primary) !important;
+}
+
+/* Warm Neutral Borders instead of Cold Slate-800 */
+.border-slate-800,
+.border-slate-800\/80,
+.border-slate-800\/70,
+.border-slate-700,
+.border-slate-200,
+.divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-subtle) !important;
+}
+
+/* Dark Mode Warm Text & Surfaces */
+html.dark .bg-slate-800 {
+  background-color: #262522 !important;
+}
+
+html.dark .hover\:bg-slate-800\/60:hover,
+html.dark .hover\:bg-slate-700:hover {
+  background-color: #2b2926 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #9c988f !important;
+}
+
+html.dark .text-slate-300,
+html.dark .text-slate-200 {
+  color: #e4e1da !important;
+}
+
+/* Light Mode Overrides (Warm Ink & Natural Contrast) */
 html:not(.dark) #module-container .text-white,
 html:not(.dark) #modal-content .text-white {
-  color: #0f172a !important;
+  color: #18181b !important;
 }
 
 html:not(.dark) #module-container .text-slate-200,
 html:not(.dark) #module-container .text-slate-300 {
-  color: #334155 !important;
+  color: #3f3f46 !important;
 }
 
 html:not(.dark) #module-container .text-slate-400 {
-  color: #64748b !important;
-}
-
-html:not(.dark) #module-container .border-slate-800,
-html:not(.dark) #module-container .border-slate-800\/80,
-html:not(.dark) #module-container .border-slate-700,
-html:not(.dark) #sidebar-nav .border-slate-800 {
-  border-color: #e2e8f0 !important;
+  color: #71717a !important;
 }
 
 html:not(.dark) #module-container .bg-slate-800 {
-  background-color: #e2e8f0 !important;
-  color: #1e293b !important;
+  background-color: #ebe8e0 !important;
+  color: #27272a !important;
 }
 
 html:not(.dark) #module-container .text-sky-300,
-html:not(.dark) #sidebar-nav .text-sky-300 {
-  color: #0369a1 !important;
+html:not(.dark) #sidebar-nav .text-sky-300,
+html:not(.dark) .text-sky-700 {
+  color: #0f766e !important;
 }
 
 html:not(.dark) #module-container .text-emerald-300 {
-  color: #047857 !important;
+  color: #15803d !important;
 }
 
 html:not(.dark) #module-container .text-amber-300 {
@@ -74,25 +169,33 @@ html:not(.dark) #module-container .text-blue-300 {
   color: #1d4ed8 !important;
 }
 
-/* Keep solid action buttons crisp white text in Light Mode */
+/* Crisp button text contrast */
 html:not(.dark) #module-container button.bg-sky-500,
 html:not(.dark) #module-container button.bg-emerald-500,
 html:not(.dark) #modal-content button.bg-sky-500 {
   color: #ffffff !important;
 }
 
-/* Custom Scrollbars */
+html.dark #module-container button.bg-sky-500,
+html.dark #modal-content button.bg-sky-500 {
+  color: #091514 !important;
+}
+
+/* Subtle Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
+  background: #d6d2c8;
+  border-radius: 4px;
 }
+
 html.dark ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #33312c;
 }
