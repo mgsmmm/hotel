@@ -145,19 +145,50 @@ function fmtMoney(currency, val) {
   })}`;
 }
 
-export function showBookingReceiptModal(helpers, { booking, payment, folioItems = [], currency = "₱", taxRate = 12, hotelName = "Hotel MS" }) {
+function computeStayNights(checkIn, checkOut) {
+  const startMs = new Date(`${checkIn || ""}T00:00:00`).getTime();
+  const endMs = new Date(`${checkOut || ""}T00:00:00`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 1;
+  return Math.max(1, Math.round((endMs - startMs) / 86400000));
+}
+
+export function showBookingReceiptModal(
+  helpers,
+  {
+    booking,
+    payment,
+    folioItems = [],
+    rooms = [],
+    currency = "₱",
+    taxRate = 12,
+    hotelName = "Hotel MS"
+  }
+) {
   if (!helpers?.openModal || !booking) return;
 
   const activeItems = folioItems.filter((f) => f.bookingId === booking.id && !f.voided);
+  const matchingRoom = rooms.find((r) => r.id === booking.roomId || r.roomNumber === booking.roomNumber);
+  const nights = Math.max(1, Number(booking.nights || computeStayNights(booking.checkIn, booking.checkOut)));
+  const fallbackRoomSub = Number(matchingRoom?.rate || 0) * nights;
+
   const roomSubtotal =
-    activeItems.length > 0
-      ? activeItems.reduce((s, f) => s + Number(f.amount || 0), 0)
-      : Number(booking.roomSubtotal || 0);
-  const tax = roomSubtotal * (taxRate / 100);
-  const totalStay = Number(booking.totalAmount || roomSubtotal + tax);
-  const downpaymentReq = Number(booking.downpaymentRequired || Math.round(totalStay * 0.2 * 100) / 100);
-  const amountPaid = Number(booking.downpaymentPaid ?? payment?.totalPaid ?? 0);
-  const remainingBalance = Math.max(0, totalStay - amountPaid);
+    Number(booking.roomSubtotal || 0) > 0
+      ? Number(booking.roomSubtotal)
+      : activeItems.length === 0
+      ? fallbackRoomSub
+      : 0;
+  const addOnSubtotal = activeItems.reduce((s, f) => s + Number(f.amount || 0), 0);
+  const subtotal = roomSubtotal + addOnSubtotal;
+  const tax = subtotal * (taxRate / 100);
+  const totalBill = Math.round((subtotal + tax) * 100) / 100;
+
+  const downpayment20 =
+    Number(booking.downpaymentRequired || 0) > 0
+      ? Number(booking.downpaymentRequired)
+      : Math.round(totalBill * 0.2 * 100) / 100;
+  const amountPaid = Math.round(Number(booking.downpaymentPaid ?? payment?.totalPaid ?? 0) * 100) / 100;
+  const balanceAfterDownpayment = Math.max(0, Math.round((totalBill - amountPaid) * 100) / 100);
+
   const receiptNo = payment?.receiptNo || booking.downpaymentReceiptNo || "OR-PENDING";
   const paidDate = payment?.paidAt || booking.downpaymentPaidAt || new Date().toISOString();
 
@@ -170,11 +201,11 @@ export function showBookingReceiptModal(helpers, { booking, payment, folioItems 
           <p class="text-[11px] text-slate-400 mt-0.5">Issued: ${new Date(paidDate).toLocaleString()}</p>
         </div>
         <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-          remainingBalance <= 0
+          balanceAfterDownpayment <= 0
             ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
             : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
         }">
-          ${remainingBalance <= 0 ? "FULLY PAID" : "20% DOWNPAYMENT PAID"}
+          ${balanceAfterDownpayment <= 0 ? "100% PAID" : "20% DOWNPAYMENT PAID"}
         </span>
       </div>
 
@@ -193,7 +224,7 @@ export function showBookingReceiptModal(helpers, { booking, payment, folioItems 
         </div>
         <div class="flex justify-between">
           <span class="text-slate-400">Stay Schedule:</span>
-          <span class="text-slate-200">${booking.checkIn} → ${booking.checkOut} (${booking.nights} night(s))</span>
+          <span class="text-slate-200">${booking.checkIn} → ${booking.checkOut} (${nights} night(s))</span>
         </div>
         <div class="flex justify-between">
           <span class="text-slate-400">Payment Method:</span>
@@ -202,42 +233,43 @@ export function showBookingReceiptModal(helpers, { booking, payment, folioItems 
       </div>
 
       <div class="p-4 rounded-xl bg-obsidian/70 border border-slate-800 text-xs space-y-2">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payment Breakdown</p>
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Bill & Downpayment Breakdown</p>
         ${
-          activeItems.length > 0
-            ? activeItems
-                .map(
-                  (i) => `
-                <div class="flex justify-between text-slate-300">
-                  <span>${i.description}</span>
-                  <span class="font-mono">${fmtMoney(currency, i.amount)}</span>
-                </div>`
-                )
-                .join("")
-            : `<div class="flex justify-between text-slate-300">
-                <span>Room Stay (${booking.nights} night(s))</span>
+          roomSubtotal > 0
+            ? `<div class="flex justify-between text-slate-300">
+                <span>Room Stay (${nights} night(s))</span>
                 <span class="font-mono">${fmtMoney(currency, roomSubtotal)}</span>
               </div>`
+            : ""
         }
+        ${activeItems
+          .map(
+            (i) => `
+          <div class="flex justify-between text-slate-300">
+            <span>${i.description}</span>
+            <span class="font-mono">${fmtMoney(currency, i.amount)}</span>
+          </div>`
+          )
+          .join("")}
         <div class="flex justify-between text-slate-400">
           <span>VAT / Service Tax (${taxRate}%)</span>
           <span class="font-mono">${fmtMoney(currency, tax)}</span>
         </div>
-        <div class="flex justify-between font-semibold text-white pt-2 border-t border-slate-800">
-          <span>Total Stay Amount</span>
-          <span class="font-mono">${fmtMoney(currency, totalStay)}</span>
+        <div class="flex justify-between font-bold text-white pt-2 border-t border-slate-800">
+          <span>100% of Bill (Total Stay)</span>
+          <span class="font-mono">${fmtMoney(currency, totalBill)}</span>
         </div>
-        <div class="flex justify-between text-slate-400">
-          <span>Required Minimum Downpayment (20%)</span>
-          <span class="font-mono">${fmtMoney(currency, downpaymentReq)}</span>
+        <div class="flex justify-between text-sky-400">
+          <span>20% Downpayment</span>
+          <span class="font-mono">-${fmtMoney(currency, downpayment20)}</span>
         </div>
-        <div class="flex justify-between font-bold text-emerald-400">
-          <span>Amount Paid Now</span>
-          <span class="font-mono">${fmtMoney(currency, amountPaid)}</span>
+        <div class="flex justify-between text-emerald-400">
+          <span>Paid Now</span>
+          <span class="font-mono">-${fmtMoney(currency, amountPaid)}</span>
         </div>
-        <div class="flex justify-between font-bold text-amber-300 pt-2 border-t border-slate-800">
-          <span>Remaining Balance Due at Check-In / Out</span>
-          <span class="font-mono">${fmtMoney(currency, remainingBalance)}</span>
+        <div class="flex justify-between text-sm font-bold text-amber-300 pt-2 border-t border-slate-800">
+          <span>Total Balance After Downpayment (100% - 20%)</span>
+          <span class="font-mono">${fmtMoney(currency, balanceAfterDownpayment)}</span>
         </div>
       </div>
 
@@ -359,7 +391,7 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
-          <!-- 20% DOWNPAYMENT SUMMARY BOX -->
+          <!-- 100% BILL -> -20% DOWNPAYMENT -> TOTAL BALANCE AFTER DOWNPAYMENT (100% - 20%) -->
           <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
             <div class="flex justify-between text-slate-400">
               <span id="dp-nights-label">Room Rate (1 night)</span>
@@ -369,16 +401,16 @@ export function renderGuestPortal(container, state, helpers) {
               <span>VAT / Service Tax (${taxRate}%)</span>
               <span id="dp-tax" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
-            <div class="flex justify-between font-semibold text-white pt-1.5 border-t border-slate-800">
-              <span>Total Stay Amount</span>
+            <div class="flex justify-between font-bold text-white pt-1.5 border-t border-slate-800">
+              <span>100% of Bill (Total Stay)</span>
               <span id="dp-total" class="font-mono">${currency}0.00</span>
             </div>
-            <div class="flex justify-between font-bold text-sky-400 pt-1">
-              <span>Fixed 20% Downpayment Required</span>
-              <span id="dp-required" class="font-mono">${currency}0.00</span>
+            <div class="flex justify-between font-semibold text-sky-400">
+              <span>20% Downpayment</span>
+              <span id="dp-required" class="font-mono">-${currency}0.00</span>
             </div>
-            <div class="flex justify-between text-[11px] text-slate-400">
-              <span>Remaining Balance (80%)</span>
+            <div class="flex justify-between text-sm font-bold text-amber-300 pt-1.5 border-t border-slate-800">
+              <span>Total Balance After Downpayment (100% - 20%)</span>
               <span id="dp-balance" class="font-mono">${currency}0.00</span>
             </div>
           </div>
@@ -431,7 +463,7 @@ export function renderGuestPortal(container, state, helpers) {
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
           <h3 class="text-lg font-bold text-white">My Reservations & Billing</h3>
-          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, 20% downpayment receipt, and stay charges</p>
+          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, 20% downpayment receipt, and remaining balance</p>
 
           ${
             myBookings.length === 0
@@ -442,14 +474,26 @@ export function renderGuestPortal(container, state, helpers) {
               : myBookings
                   .map((b) => {
                     const items = folioItems.filter((f) => f.bookingId === b.id && !f.voided);
-                    const sub =
-                      items.length > 0
-                        ? items.reduce((s, f) => s + Number(f.amount || 0), 0)
-                        : Number(b.roomSubtotal || 0);
-                    const total = sub + sub * (taxRate / 100);
-                    const requiredDp = Number(b.downpaymentRequired || Math.round(total * 0.2 * 100) / 100);
-                    const paidAmount = Number(b.downpaymentPaid || 0);
-                    const balanceDue = Math.max(0, total - paidAmount);
+                    const matchingRoom = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
+                    const nights = Math.max(1, Number(b.nights || computeStayNights(b.checkIn, b.checkOut)));
+                    const fallbackRoomSub = Number(matchingRoom?.rate || 0) * nights;
+
+                    const roomSub =
+                      Number(b.roomSubtotal || 0) > 0
+                        ? Number(b.roomSubtotal)
+                        : items.length === 0
+                        ? fallbackRoomSub
+                        : 0;
+                    const addOnSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
+                    const sub = roomSub + addOnSub;
+                    const total = Math.round((sub + sub * (taxRate / 100)) * 100) / 100;
+
+                    const requiredDp =
+                      Number(b.downpaymentRequired || 0) > 0
+                        ? Number(b.downpaymentRequired)
+                        : Math.round(total * 0.2 * 100) / 100;
+                    const paidAmount = Math.round(Number(b.downpaymentPaid || 0) * 100) / 100;
+                    const balanceDue = Math.max(0, Math.round((total - paidAmount) * 100) / 100);
                     const hasMetDp = paidAmount >= requiredDp && requiredDp > 0;
 
                     return `
@@ -470,32 +514,36 @@ export function renderGuestPortal(container, state, helpers) {
                               </span>
                             </div>
                             <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone || "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
-                            <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} → ${b.checkOut} (${b.nights} night(s))</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Stay: ${b.checkIn} → ${b.checkOut} (${nights} night(s))</p>
                             ${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
                           </div>
-                          <div class="text-right">
-                            <p class="text-[11px] text-slate-400">Total Stay (incl. ${taxRate}% tax)</p>
-                            <p class="text-lg font-bold text-sky-400">${fmtMoney(currency, total)}</p>
-                            <p class="text-[11px] text-emerald-400">Paid: ${fmtMoney(currency, paidAmount)}</p>
-                            <p class="text-[11px] text-amber-300">Balance Due: ${fmtMoney(currency, balanceDue)}</p>
+                          <div class="text-right space-y-0.5">
+                            <p class="text-[11px] text-slate-400">100% of Bill: <strong class="text-white font-mono">${fmtMoney(currency, total)}</strong></p>
+                            <p class="text-[11px] text-sky-400">20% Downpayment: <strong class="font-mono">-${fmtMoney(currency, requiredDp)}</strong></p>
+                            <p class="text-[11px] text-emerald-400">Paid Now: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
+                            <p class="text-sm font-bold text-amber-300 pt-1">Balance (100% - 20%): ${fmtMoney(currency, balanceDue)}</p>
                           </div>
                         </div>
 
                         <div class="mt-3 space-y-1.5">
                           ${
-                            items.length === 0
-                              ? `<p class="text-xs text-slate-500">Room base charges (${fmtMoney(currency, sub)} + ${taxRate}% tax) recorded on reservation.</p>`
-                              : items
-                                  .map(
-                                    (i) => `
-                                    <div class="flex justify-between text-xs text-slate-300">
-                                      <span>${i.description}</span>
-                                      <span class="font-mono">${currency}${Number(i.amount).toLocaleString()}</span>
-                                    </div>
-                                  `
-                                  )
-                                  .join("")
+                            roomSubtotal > 0
+                              ? `<div class="flex justify-between text-xs text-slate-300">
+                                  <span>Room Stay (${nights} night(s))</span>
+                                  <span class="font-mono">${fmtMoney(currency, roomSubtotal)}</span>
+                                </div>`
+                              : ""
                           }
+                          ${items
+                            .map(
+                              (i) => `
+                              <div class="flex justify-between text-xs text-slate-300">
+                                <span>${i.description}</span>
+                                <span class="font-mono">${currency}${Number(i.amount).toLocaleString()}</span>
+                              </div>
+                            `
+                            )
+                            .join("")}
                         </div>
 
                         <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
@@ -539,16 +587,13 @@ export function renderGuestPortal(container, state, helpers) {
     const selected = availableRooms.find((r) => r.id === roomSelect?.value);
     if (!selected) return;
 
-    const nights = Math.max(
-      1,
-      Math.round((new Date(outInput.value) - new Date(inInput.value)) / 86400000) || 1
-    );
+    const nights = computeStayNights(inInput?.value, outInput?.value);
     const subtotal = Number(selected.rate || 0) * nights;
     const tax = subtotal * (taxRate / 100);
-    const total = subtotal + tax;
+    const total = Math.round((subtotal + tax) * 100) / 100;
     const requiredDp = Math.round(total * 0.2 * 100) / 100;
     const payNow = payOptionSelect?.value === "full" ? total : requiredDp;
-    const balance = Math.max(0, total - payNow);
+    const balance = Math.max(0, Math.round((total - payNow) * 100) / 100);
 
     const nightsLabel = document.getElementById("dp-nights-label");
     const subEl = document.getElementById("dp-subtotal");
@@ -561,7 +606,7 @@ export function renderGuestPortal(container, state, helpers) {
     if (subEl) subEl.textContent = fmtMoney(currency, subtotal);
     if (taxEl) taxEl.textContent = fmtMoney(currency, tax);
     if (totalEl) totalEl.textContent = fmtMoney(currency, total);
-    if (reqEl) reqEl.textContent = fmtMoney(currency, requiredDp);
+    if (reqEl) reqEl.textContent = `-${fmtMoney(currency, requiredDp)}`;
     if (balEl) balEl.textContent = fmtMoney(currency, balance);
     if (submitBtn) {
       submitBtn.textContent =
@@ -595,6 +640,7 @@ export function renderGuestPortal(container, state, helpers) {
         booking: targetBooking,
         payment: relatedPayment,
         folioItems,
+        rooms,
         currency,
         taxRate,
         hotelName
@@ -624,10 +670,10 @@ export function renderGuestPortal(container, state, helpers) {
 
     const checkIn = document.getElementById("gb-in").value;
     const checkOut = document.getElementById("gb-out").value;
-    const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000));
+    const nights = computeStayNights(checkIn, checkOut);
     const roomSubtotal = Number(room.rate || 0) * nights;
     const tax = roomSubtotal * (taxRate / 100);
-    const totalAmount = roomSubtotal + tax;
+    const totalAmount = Math.round((roomSubtotal + tax) * 100) / 100;
     const downpaymentRequired = Math.round(totalAmount * 0.2 * 100) / 100;
 
     const payOption = document.getElementById("gb-pay-option").value;
@@ -668,8 +714,14 @@ export function renderGuestPortal(container, state, helpers) {
       roomNumber: room.roomNumber,
       guestName,
       paymentType: payOption === "full" ? "Full Booking Payment" : "20% Downpayment",
-      subtotal: payOption === "full" ? roomSubtotal : Math.round((amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
-      tax: payOption === "full" ? tax : Math.round((amountPaidNow - amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
+      subtotal:
+        payOption === "full"
+          ? roomSubtotal
+          : Math.round((amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
+      tax:
+        payOption === "full"
+          ? tax
+          : Math.round((amountPaidNow - amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
       totalPaid: amountPaidNow,
       method,
       referenceNo,
@@ -695,6 +747,7 @@ export function renderGuestPortal(container, state, helpers) {
       booking: createdBooking,
       payment: createdPayment,
       folioItems: [],
+      rooms,
       currency,
       taxRate,
       hotelName
