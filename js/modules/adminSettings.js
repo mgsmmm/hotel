@@ -13,6 +13,13 @@ const ROLE_LABELS = {
 
 const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
 
+const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
+const PH_MOBILE_REGEX = /^09\d{9}$/;
+
+function normalizePhMobile(raw = "") {
+  return String(raw || "").replace(/[\s-]/g, "").trim();
+}
+
 // Maps each tier to its allowed floor(s) and room-number blocks (X01-X99)
 const TIER_FLOOR_RANGES = {
   "Standard Room": [
@@ -156,6 +163,20 @@ export function renderAdminSettings(container, appState, helpers) {
               </div>
             </div>
 
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail Address</label>
+                <input id="new-staff-email" type="email" required placeholder="name@gmail.com"
+                  class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Mobile Number (09XXXXXXXXX)</label>
+                <input id="new-staff-phone" type="tel" required maxlength="13" placeholder="09171234567"
+                  class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+
             <div>
               <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                 Initial Password <span class="text-slate-400">(leave blank for default <span id="default-pass-preview" class="font-mono">front_desk${currentYear}</span>)</span>
@@ -258,7 +279,7 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
       </div>
 
-      <!-- STAFF ACCOUNTS LIST (STAFF ONLY — RESET PASSWORD TO <ROLE><YEAR>) -->
+      <!-- STAFF ACCOUNTS LIST (STAFF ONLY — GMAIL, 09XXXXXXXXX & RESET PASSWORD TO <ROLE><YEAR>) -->
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
@@ -275,6 +296,8 @@ export function renderAdminSettings(container, appState, helpers) {
               <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <th class="py-2.5 px-3">Name</th>
                 <th class="py-2.5 px-3">Username</th>
+                <th class="py-2.5 px-3">Gmail</th>
+                <th class="py-2.5 px-3">Mobile</th>
                 <th class="py-2.5 px-3">Role</th>
                 <th class="py-2.5 px-3">Default Reset Value</th>
                 <th class="py-2.5 px-3 text-right">Action</th>
@@ -289,6 +312,8 @@ export function renderAdminSettings(container, appState, helpers) {
                     <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                       <td class="py-3 px-3 font-semibold text-slate-900 dark:text-white">${u.name || u.username}</td>
                       <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.username}</td>
+                      <td class="py-3 px-3 text-slate-600 dark:text-slate-300">${u.email || "—"}</td>
+                      <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.phone || "—"}</td>
                       <td class="py-3 px-3">
                         <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-medium">
                           ${ROLE_LABELS[roleKey] || roleKey}
@@ -489,6 +514,8 @@ export function renderAdminSettings(container, appState, helpers) {
       const name = container.querySelector("#new-staff-name").value.trim();
       const username = container.querySelector("#new-staff-username").value.trim().toLowerCase();
       const role = container.querySelector("#new-staff-role").value;
+      const email = container.querySelector("#new-staff-email").value.trim().toLowerCase();
+      const phone = normalizePhMobile(container.querySelector("#new-staff-phone").value);
       const rawPass = container.querySelector("#new-staff-password").value.trim();
 
       if (!STAFF_ROLES.includes(role)) {
@@ -498,6 +525,16 @@ export function renderAdminSettings(container, appState, helpers) {
 
       if (!name || !username) {
         alert("Please enter both full name and username.");
+        return;
+      }
+
+      if (!GMAIL_REGEX.test(email)) {
+        alert("Please enter a valid @gmail.com address.");
+        return;
+      }
+
+      if (!PH_MOBILE_REGEX.test(phone)) {
+        alert("Please enter a valid 11-digit mobile number starting with 09 (09XXXXXXXXX).");
         return;
       }
 
@@ -515,6 +552,8 @@ export function renderAdminSettings(container, appState, helpers) {
       await createRecord("staff_users", {
         name,
         username,
+        email,
+        phone,
         role,
         password: hashedPassword,
         active: true,
@@ -524,10 +563,10 @@ export function renderAdminSettings(container, appState, helpers) {
       await helpers.logActivity?.(
         "Created Staff Account",
         username,
-        `Role: ${ROLE_LABELS[role] || role}`
+        `Role: ${ROLE_LABELS[role] || role}, Gmail: ${email}, Mobile: ${phone}`
       );
 
-      alert(`Staff account "${username}" created.\nPassword: ${finalPlainPassword}`);
+      alert(`Staff account "${username}" created.\nGmail: ${email}\nMobile: ${phone}\nPassword: ${finalPlainPassword}`);
     });
   }
 
