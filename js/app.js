@@ -2,6 +2,7 @@ import {
   ensureSeedData,
   subscribeCollection,
   createRecord,
+  updateRecord,
   hashPassword,
   clearCollection,
   resetAllRooms,
@@ -19,6 +20,13 @@ import { renderRequests } from "./modules/request.js";
 
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
+
+// Optional: Add your free EmailJS keys from emailjs.com for live Gmail OTP emails
+const EMAILJS_CONFIG = {
+  serviceId: "YOUR_EMAILJS_SERVICE_ID",
+  templateId: "YOUR_EMAILJS_TEMPLATE_ID",
+  publicKey: "YOUR_EMAILJS_PUBLIC_KEY"
+};
 
 const MODULE_SEARCH_PLACEHOLDERS = {
   roomGrid: "Search rooms, floor, type, or guest...",
@@ -82,6 +90,17 @@ const appState = {
   staffUsers: [],
   settings: []
 };
+
+function normalizePhPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.startsWith("639") && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith("09") && digits.length === 11) return `+63${digits.slice(1)}`;
+  return "";
+}
+
+function isValidGmail(email) {
+  return /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(String(email || "").trim());
+}
 
 function applyModuleSearchFilter() {
   const container = document.getElementById("module-container");
@@ -440,6 +459,23 @@ window.doSignup = async function () {
       return;
     }
 
+    if (!isValidGmail(email)) {
+      if (errorEl) {
+        errorEl.textContent = "Please use a valid @gmail.com email address.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const formattedPhone = normalizePhPhone(phone);
+    if (!formattedPhone) {
+      if (errorEl) {
+        errorEl.textContent = "Please enter a valid Philippine mobile number (+639XXXXXXXXX or 09XXXXXXXXX).";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
     const exists = (appState.staffUsers || []).some(
       (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
     );
@@ -454,7 +490,7 @@ window.doSignup = async function () {
     const hashed = await hashPassword(password);
     const newGuest = {
       name,
-      phone,
+      phone: formattedPhone,
       email,
       username,
       password: hashed,
@@ -480,6 +516,325 @@ window.doSignup = async function () {
       resetSignupButton();
     }
   }
+};
+
+// Change Password for ANY logged-in user (Admin, Front Desk, Housekeeping, Guest)
+window.openChangePasswordModal = function () {
+  if (!appState.user) return;
+  const isGuest = appState.user.role === "guest";
+
+  openModal(`
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Change Password</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            ${isGuest
+              ? `Linked Gmail: <span class="font-mono">${appState.user.email || "None"}</span> • PH SIM: <span class="font-mono">${appState.user.phone || "None"}</span>`
+              : `Account: <span class="font-mono font-semibold">${appState.user.username}</span>`}
+          </p>
+        </div>
+        <button type="button" id="close-cp-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <form id="change-password-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Current Password</label>
+          <input id="cp-current" type="password" required
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">New Password</label>
+          <input id="cp-new" type="password" required minlength="6"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Confirm New Password</label>
+          <input id="cp-confirm" type="password" required minlength="6"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <p id="cp-error" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-cp-modal" class="px-3.5 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-semibold cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">Save Password</button>
+        </div>
+      </form>
+    </div>
+  `);
+
+  document.getElementById("close-cp-modal").onclick = closeModal;
+  document.getElementById("cancel-cp-modal").onclick = closeModal;
+
+  document.getElementById("change-password-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const cur = document.getElementById("cp-current").value.trim();
+    const next = document.getElementById("cp-new").value.trim();
+    const conf = document.getElementById("cp-confirm").value.trim();
+    const errEl = document.getElementById("cp-error");
+    errEl.classList.add("hidden");
+
+    const hashedCur = await hashPassword(cur);
+    if (appState.user.password !== hashedCur && appState.user.password !== cur) {
+      errEl.textContent = "Current password is incorrect.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+    if (next.length < 6) {
+      errEl.textContent = "New password must be at least 6 characters.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+    if (next !== conf) {
+      errEl.textContent = "New passwords do not match.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+
+    const hashedNext = await hashPassword(next);
+    await updateRecord("staff_users", appState.user.id, { password: hashedNext });
+    appState.user.password = hashedNext;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(appState.user));
+
+    await createRecord("audit_logs", {
+      action: "Changed Own Password",
+      target: appState.user.username,
+      details: `Role: ${ROLE_LABELS[appState.user.role] || appState.user.role}`,
+      actorName: appState.user.name,
+      actorUsername: appState.user.username,
+      actorRole: ROLE_LABELS[appState.user.role] || appState.user.role,
+      createdAt: new Date().toISOString()
+    });
+
+    closeModal();
+    alert("Password updated successfully.");
+  };
+};
+
+// Forgot password? (verify via gmail or +63) -> Modify account & password
+window.openGuestPasswordReset = function () {
+  let activeOtp = "";
+  let matchedGuest = null;
+
+  openModal(`
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Account &amp; Password Recovery</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Verify using your registered <span class="font-mono">@gmail.com</span> or <span class="font-mono">+63</span> SIM number.</p>
+        </div>
+        <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <!-- STEP 1: ENTER GMAIL OR +63 NUMBER -->
+      <div id="gpr-step-1" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or +63 Mobile Number</label>
+          <input id="gpr-contact" type="text" placeholder="you@gmail.com or +639171234567"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
+        <button type="button" id="gpr-send-btn"
+          class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
+          Send 6-Digit Verification Code
+        </button>
+      </div>
+
+      <!-- STEP 2: VERIFY OTP & MODIFY ACCOUNT / PASSWORD -->
+      <form id="gpr-step-2" class="hidden space-y-3">
+        <p id="gpr-sent-info" class="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5"></p>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">6-Digit Verification Code</label>
+          <input id="gpr-otp" type="text" maxlength="6" required placeholder="123456"
+            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Modify Account &amp; Password</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Full Name</label>
+              <input id="gpr-edit-name" type="text" required
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
+              <input id="gpr-edit-username" type="text" required
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail (@gmail.com)</label>
+              <input id="gpr-edit-email" type="email" required
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">PH Mobile (+63)</label>
+              <input id="gpr-edit-phone" type="tel" required
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              New Password <span class="text-slate-400">(leave blank to keep current password)</span>
+            </label>
+            <input id="gpr-new-pass" type="password" minlength="6" placeholder="Enter new password"
+              class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <p id="gpr-err-2" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
+
+        <button type="submit"
+          class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+          Verify &amp; Save Account Changes
+        </button>
+      </form>
+    </div>
+  `);
+
+  document.getElementById("close-gpr-modal").onclick = closeModal;
+
+  document.getElementById("gpr-send-btn").onclick = async () => {
+    const rawInput = document.getElementById("gpr-contact").value.trim();
+    const err1 = document.getElementById("gpr-err-1");
+    err1.classList.add("hidden");
+
+    const isGmail = isValidGmail(rawInput);
+    const normalizedPhone = normalizePhPhone(rawInput);
+
+    if (!isGmail && !normalizedPhone) {
+      err1.textContent = "Enter a valid @gmail.com address or Philippine +63 number (+639XXXXXXXXX).";
+      err1.classList.remove("hidden");
+      return;
+    }
+
+    matchedGuest = (appState.staffUsers || []).find((u) => {
+      if (u.role !== "guest") return false;
+      if (isGmail) return String(u.email || "").trim().toLowerCase() === rawInput.toLowerCase();
+      return normalizePhPhone(u.phone) === normalizedPhone;
+    });
+
+    if (!matchedGuest) {
+      err1.textContent = "No guest account found with that Gmail or +63 number.";
+      err1.classList.remove("hidden");
+      return;
+    }
+
+    activeOtp = String(Math.floor(100000 + Math.random() * 900000));
+    const sentInfo = document.getElementById("gpr-sent-info");
+
+    if (isGmail && EMAILJS_CONFIG.serviceId !== "YOUR_EMAILJS_SERVICE_ID") {
+      try {
+        await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            service_id: EMAILJS_CONFIG.serviceId,
+            template_id: EMAILJS_CONFIG.templateId,
+            user_id: EMAILJS_CONFIG.publicKey,
+            template_params: {
+              to_email: matchedGuest.email,
+              guest_name: matchedGuest.name || matchedGuest.username,
+              otp_code: activeOtp
+            }
+          })
+        });
+        sentInfo.textContent = `Verification code sent to ${matchedGuest.email}.`;
+      } catch {
+        sentInfo.textContent = `Verification code for ${matchedGuest.email}: ${activeOtp}`;
+      }
+    } else {
+      const targetLabel = isGmail ? matchedGuest.email : normalizedPhone;
+      sentInfo.textContent = `Verification code for ${targetLabel}: ${activeOtp}`;
+    }
+
+    document.getElementById("gpr-edit-name").value = matchedGuest.name || "";
+    document.getElementById("gpr-edit-username").value = matchedGuest.username || "";
+    document.getElementById("gpr-edit-email").value = matchedGuest.email || "";
+    document.getElementById("gpr-edit-phone").value = matchedGuest.phone || "";
+
+    document.getElementById("gpr-step-1").classList.add("hidden");
+    document.getElementById("gpr-step-2").classList.remove("hidden");
+  };
+
+  document.getElementById("gpr-step-2").onsubmit = async (e) => {
+    e.preventDefault();
+    const enteredOtp = document.getElementById("gpr-otp").value.trim();
+    const newName = document.getElementById("gpr-edit-name").value.trim();
+    const newUsername = document.getElementById("gpr-edit-username").value.trim();
+    const newEmail = document.getElementById("gpr-edit-email").value.trim();
+    const rawNewPhone = document.getElementById("gpr-edit-phone").value.trim();
+    const newPass = document.getElementById("gpr-new-pass").value.trim();
+    const err2 = document.getElementById("gpr-err-2");
+    err2.classList.add("hidden");
+
+    if (enteredOtp !== activeOtp) {
+      err2.textContent = "Invalid 6-digit verification code.";
+      err2.classList.remove("hidden");
+      return;
+    }
+
+    if (!newName || !newUsername) {
+      err2.textContent = "Full name and username cannot be empty.";
+      err2.classList.remove("hidden");
+      return;
+    }
+
+    if (!isValidGmail(newEmail)) {
+      err2.textContent = "Email must be a valid @gmail.com address.";
+      err2.classList.remove("hidden");
+      return;
+    }
+
+    const formattedPhone = normalizePhPhone(rawNewPhone);
+    if (!formattedPhone) {
+      err2.textContent = "Mobile number must be a valid Philippine +63 number (+639XXXXXXXXX).";
+      err2.classList.remove("hidden");
+      return;
+    }
+
+    const usernameTaken = (appState.staffUsers || []).some(
+      (u) =>
+        u.id !== matchedGuest.id &&
+        String(u.username || "").trim().toLowerCase() === newUsername.toLowerCase()
+    );
+    if (usernameTaken) {
+      err2.textContent = "That username is already taken by another account.";
+      err2.classList.remove("hidden");
+      return;
+    }
+
+    const updates = {
+      name: newName,
+      username: newUsername,
+      email: newEmail,
+      phone: formattedPhone
+    };
+
+    if (newPass) {
+      updates.password = await hashPassword(newPass);
+    }
+
+    await updateRecord("staff_users", matchedGuest.id, updates);
+
+    await createRecord("audit_logs", {
+      action: "Verified Guest Account Update",
+      target: newUsername,
+      details: newPass ? "Updated account details & password via OTP" : "Updated account details via OTP",
+      actorName: newName,
+      actorUsername: newUsername,
+      actorRole: ROLE_LABELS.guest,
+      createdAt: new Date().toISOString()
+    });
+
+    closeModal();
+    alert(`Account "${newUsername}" updated successfully. You can now sign in.`);
+  };
 };
 
 window.doLogout = function () {
