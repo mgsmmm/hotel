@@ -43,6 +43,36 @@ function escapeAttr(val) {
     .replaceAll(">", "&gt;");
 }
 
+function compressImageFileToDataUrl(file, maxWidth = 900, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result || ""));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function renderRoomGrid(container, state, helpers) {
   const { user, rooms = [], bookings = [], settings = [] } = state;
   const currency = settings[0]?.currency || "₱";
@@ -124,6 +154,7 @@ export function renderRoomGrid(container, state, helpers) {
               : typeof r.customAmenities === "string" && r.customAmenities.trim()
               ? r.customAmenities.split(",").map((s) => s.trim()).filter(Boolean)
               : [];
+            const photoSrc = r.imageUrl || r.image || r.photoUrl || "";
 
             return `
               <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-lg">
@@ -136,12 +167,22 @@ export function renderRoomGrid(container, state, helpers) {
                           ${liveStatus.replace("_", " ")}
                         </span>
                       </div>
-                      <p class="text-xs text-slate-400 mt-0.5">${title}</p>
+                      <p class="text-xs text-slate-400 mt-0.5">${escapeAttr(title)}</p>
                     </div>
                     <span class="text-xs font-mono font-bold text-sky-300">
                       ${fmtMoney(currency, r.rate)}/n
                     </span>
                   </div>
+
+                  ${
+                    photoSrc
+                      ? `<div class="rounded-xl overflow-hidden bg-obsidian border border-slate-800 h-32">
+                          <img src="${escapeAttr(photoSrc)}" alt="Room ${escapeAttr(r.roomNumber)}"
+                            class="w-full h-full object-cover"
+                            onerror="this.parentElement.classList.add('hidden');" />
+                        </div>`
+                      : ""
+                  }
 
                   ${
                     r.customSpecs
@@ -218,18 +259,48 @@ export function renderRoomGrid(container, state, helpers) {
       const currentAmenitiesText = Array.isArray(room.customAmenities)
         ? room.customAmenities.join(", ")
         : room.customAmenities || "";
+      const currentImageSrc = room.imageUrl || room.image || room.photoUrl || "";
+      const isDataUrl = currentImageSrc.startsWith("data:");
 
       helpers.openModal(`
-        <div class="space-y-4">
+        <div class="space-y-4 max-h-[85vh] overflow-y-auto pr-1">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
               <h3 class="text-base font-bold text-white">Edit Room Preview — Room ${room.roomNumber}</h3>
-              <p class="text-xs text-slate-400">${room.subTier || room.type || "Room"} • Updates Selected Room Preview in Guest Portal</p>
+              <p class="text-xs text-slate-400">${escapeAttr(room.subTier || room.type || "Room")} • Updates Selected Room Preview in Guest Portal</p>
             </div>
             <button type="button" id="close-room-edit-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
 
           <form id="room-config-form" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Image (URL or Upload from Device)</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="rc-image-url" type="text"
+                  value="${escapeAttr(isDataUrl ? "" : currentImageSrc)}"
+                  placeholder="Paste image URL or upload from device..."
+                  class="flex-1 px-3.5 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
+                <label class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 text-center cursor-pointer shrink-0">
+                  Upload File
+                  <input id="rc-image-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="rc-clear-image"
+                  class="px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 cursor-pointer shrink-0">
+                  Clear
+                </button>
+              </div>
+              <p id="rc-image-status" class="text-[11px] text-slate-400 mt-1">
+                ${isDataUrl ? "Uploaded image attached (ready to save)." : currentImageSrc ? "Using image URL." : "No image set."}
+              </p>
+
+              <div class="mt-2 rounded-xl overflow-hidden bg-obsidian border border-slate-800 h-36 flex items-center justify-center">
+                <img id="rc-image-preview" src="${escapeAttr(currentImageSrc)}" alt="Room preview"
+                  class="w-full h-full object-cover ${currentImageSrc ? "" : "hidden"}"
+                  onerror="this.classList.add('hidden'); document.getElementById('rc-image-empty').classList.remove('hidden');" />
+                <span id="rc-image-empty" class="text-xs text-slate-500 ${currentImageSrc ? "hidden" : ""}">No room image selected</span>
+              </div>
+            </div>
+
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Specs Line</label>
               <input id="rc-specs" type="text" value="${escapeAttr(room.customSpecs || "")}"
@@ -239,7 +310,7 @@ export function renderRoomGrid(container, state, helpers) {
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Room Description</label>
-              <textarea id="rc-desc" rows="3" required placeholder="e.g. Budget-friendly option with essential amenities and standard views."
+              <textarea id="rc-desc" rows="3" placeholder="e.g. Budget-friendly option with essential amenities and standard views."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">${escapeAttr(room.description || "")}</textarea>
             </div>
 
@@ -283,6 +354,61 @@ export function renderRoomGrid(container, state, helpers) {
         </div>
       `);
 
+      let selectedImageValue = currentImageSrc;
+
+      const urlInput = document.getElementById("rc-image-url");
+      const fileInput = document.getElementById("rc-image-file");
+      const clearImgBtn = document.getElementById("rc-clear-image");
+      const imgStatus = document.getElementById("rc-image-status");
+      const previewImg = document.getElementById("rc-image-preview");
+      const emptyLabel = document.getElementById("rc-image-empty");
+
+      function syncPreviewImage(src, statusText = "") {
+        selectedImageValue = src || "";
+        if (imgStatus && statusText) {
+          imgStatus.textContent = statusText;
+        }
+        if (!previewImg || !emptyLabel) return;
+        if (!selectedImageValue) {
+          previewImg.removeAttribute("src");
+          previewImg.classList.add("hidden");
+          emptyLabel.classList.remove("hidden");
+          return;
+        }
+        emptyLabel.classList.add("hidden");
+        previewImg.classList.remove("hidden");
+        previewImg.src = selectedImageValue;
+      }
+
+      if (urlInput) {
+        urlInput.oninput = () => {
+          const val = urlInput.value.trim();
+          syncPreviewImage(val, val ? "Using image URL." : "No image set.");
+        };
+      }
+
+      if (fileInput) {
+        fileInput.onchange = async () => {
+          const file = fileInput.files?.[0];
+          if (!file) return;
+          try {
+            const compressedDataUrl = await compressImageFileToDataUrl(file);
+            if (urlInput) urlInput.value = "";
+            syncPreviewImage(compressedDataUrl, `Uploaded "${file.name}" (ready to save).`);
+          } catch (err) {
+            alert(err?.message || "Could not process selected image.");
+          }
+        };
+      }
+
+      if (clearImgBtn) {
+        clearImgBtn.onclick = () => {
+          if (urlInput) urlInput.value = "";
+          if (fileInput) fileInput.value = "";
+          syncPreviewImage("", "No image set.");
+        };
+      }
+
       document.getElementById("close-room-edit-modal").onclick = () => helpers.closeModal();
       document.getElementById("cancel-room-edit-modal").onclick = () => helpers.closeModal();
 
@@ -304,9 +430,12 @@ export function renderRoomGrid(container, state, helpers) {
           ? "maintenance"
           : "available";
 
+        const finalImage = (urlInput?.value.trim() || selectedImageValue || "").trim();
         const nowIso = new Date().toISOString();
 
         await updateRecord("rooms", room.id, {
+          imageUrl: finalImage,
+          image: finalImage,
           customSpecs,
           description: newDesc,
           customAmenities,
@@ -320,7 +449,7 @@ export function renderRoomGrid(container, state, helpers) {
         await createRecord("audit_logs", {
           action: "Updated Room Preview & Configuration",
           target: `Room ${room.roomNumber}`,
-          details: `Rate: ${fmtMoney(currency, newRate)} • Status: ${chosenStatus} • Specs: ${customSpecs || "Default"} • Amenities: ${customAmenities.join(", ") || "Default"}`,
+          details: `Rate: ${fmtMoney(currency, newRate)} • Status: ${chosenStatus} • Specs: ${customSpecs || "None"} • Amenities: ${customAmenities.join(", ") || "None"} • Image: ${finalImage ? (finalImage.startsWith("data:") ? "Uploaded File" : finalImage) : "None"}`,
           actorName: user.name,
           actorUsername: user.username,
           actorRole: user.role,
