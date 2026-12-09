@@ -1,9 +1,4 @@
 import {
-  getAuth,
-  RecaptchaVerifier,
-  signInWithPhoneNumber
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import {
   ensureSeedData,
   subscribeCollection,
   createRecord,
@@ -25,6 +20,11 @@ import { renderRequests } from "./modules/request.js";
 
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
+
+const TEXTBEE_CONFIG = {
+  apiKey: "txb_x3quJDVDlTyNwLAcjiPwKsXD59lAUwFk",
+  deviceId: "6b196cd04283e708f73f2c40"
+};
 
 // Paste your free EmailJS keys from emailjs.com for live Gmail 6-digit PIN delivery
 const EMAILJS_CONFIG = {
@@ -617,8 +617,7 @@ window.openChangePasswordModal = function () {
 
 // Forgot password? (verify via gmail or +63) -> Send live 6-digit PIN & Reset Password
 window.openGuestPasswordReset = function () {
-  let activeEmailOtp = "";
-  let smsConfirmationResult = null;
+  let activeOtp = "";
   let verificationChannel = ""; // "gmail" or "sms"
   let matchedGuest = null;
 
@@ -706,6 +705,7 @@ window.openGuestPasswordReset = function () {
 
     try {
       const sentInfo = document.getElementById("gpr-sent-info");
+      activeOtp = String(Math.floor(100000 + Math.random() * 900000));
 
       if (isGmail) {
         if (EMAILJS_CONFIG.serviceId === "YOUR_EMAILJS_SERVICE_ID") {
@@ -713,7 +713,6 @@ window.openGuestPasswordReset = function () {
         }
 
         verificationChannel = "gmail";
-        activeEmailOtp = String(Math.floor(100000 + Math.random() * 900000));
 
         const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
           method: "POST",
@@ -725,7 +724,7 @@ window.openGuestPasswordReset = function () {
             template_params: {
               to_email: matchedGuest.email,
               guest_name: matchedGuest.name || matchedGuest.username,
-              otp_code: activeEmailOtp
+              otp_code: activeOtp
             }
           })
         });
@@ -737,31 +736,26 @@ window.openGuestPasswordReset = function () {
         sentInfo.textContent = `Live 6-digit PIN sent to ${matchedGuest.email}. Check your inbox or Spam folder.`;
       } else {
         verificationChannel = "sms";
-        const auth = getAuth();
 
-        if (window.hotelRecaptchaVerifier) {
-          try {
-            window.hotelRecaptchaVerifier.clear();
-          } catch {}
-          window.hotelRecaptchaVerifier = null;
-        }
-
-        const oldContainer = document.getElementById("recaptcha-container");
-        if (oldContainer) {
-          const freshContainer = document.createElement("div");
-          freshContainer.id = "recaptcha-container";
-          oldContainer.replaceWith(freshContainer);
-        }
-
-        window.hotelRecaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-          size: "invisible"
-        });
-
-        smsConfirmationResult = await signInWithPhoneNumber(
-          auth,
-          normalizedPhone,
-          window.hotelRecaptchaVerifier
+        const smsRes = await fetch(
+          `https://api.textbee.dev/api/v1/gateway/devices/${TEXTBEE_CONFIG.deviceId}/send-sms`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": TEXTBEE_CONFIG.apiKey
+            },
+            body: JSON.stringify({
+              recipients: [normalizedPhone],
+              message: `Hotel MS Password Reset PIN: ${activeOtp}`
+            })
+          }
         );
+
+        if (!smsRes.ok) {
+          const errText = await smsRes.text();
+          throw new Error("Failed to send +63 SMS: " + errText);
+        }
 
         sentInfo.textContent = `Live 6-digit SMS PIN sent to ${normalizedPhone}. Check your phone messages.`;
       }
@@ -771,10 +765,6 @@ window.openGuestPasswordReset = function () {
     } catch (err) {
       err1.textContent = err?.message || "Failed to send 6-digit PIN.";
       err1.classList.remove("hidden");
-      if (window.hotelRecaptchaVerifier) {
-        try { window.hotelRecaptchaVerifier.clear(); } catch {}
-        window.hotelRecaptchaVerifier = null;
-      }
     } finally {
       sendBtn.disabled = false;
       sendBtn.textContent = "Send 6-Digit PIN";
@@ -793,15 +783,8 @@ window.openGuestPasswordReset = function () {
     saveBtn.textContent = "Verifying PIN...";
 
     try {
-      if (verificationChannel === "gmail") {
-        if (enteredOtp !== activeEmailOtp) {
-          throw new Error("Invalid 6-digit Gmail PIN.");
-        }
-      } else if (verificationChannel === "sms") {
-        if (!smsConfirmationResult) {
-          throw new Error("SMS PIN expired. Request a new PIN.");
-        }
-        await smsConfirmationResult.confirm(enteredOtp);
+      if (!activeOtp || enteredOtp !== activeOtp) {
+        throw new Error("Invalid 6-digit PIN.");
       }
 
       const hashed = await hashPassword(newPass);
