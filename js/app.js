@@ -40,11 +40,12 @@ const NAV_CONFIG = {
   ]
 };
 
-const DEFAULT_USERS = [
-  { id: "u-admin", username: "admin", password: "123", name: "Mark Admin", role: "admin", active: true },
-  { id: "u-fd", username: "frontdesk", password: "123", name: "Front Desk Officer", role: "front_desk", active: true },
-  { id: "u-hk", username: "housekeeping", password: "123", name: "Housekeeping Lead", role: "housekeeping", active: true },
-  { id: "u-guest", username: "guest", password: "123", name: "Sample Guest", phone: "0917-000-0000", email: "guest@email.com", role: "guest", active: true }
+const FALLBACK_USERS = [
+  { id: "admin-mark", username: "mark123admin", password: "mercado0919", name: "Mark Admin", role: "admin", active: true },
+  { id: "admin-default", username: "admin", password: "123", name: "Mark Admin", role: "admin", active: true },
+  { id: "fd-default", username: "frontdesk", password: "123", name: "Front Desk Staff", role: "front_desk", active: true },
+  { id: "hk-default", username: "housekeeping", password: "123", name: "Housekeeping Staff", role: "housekeeping", active: true },
+  { id: "guest-default", username: "guest", password: "123", name: "Sample Guest", phone: "0917-000-0000", email: "guest@email.com", role: "guest", active: true }
 ];
 
 const appState = {
@@ -57,8 +58,19 @@ const appState = {
   payments: [],
   auditLogs: [],
   staffUsers: [],
+  users: [],
   settings: []
 };
+
+function showLoginError(msg) {
+  const errorEl = document.getElementById("login-error");
+  if (errorEl) {
+    errorEl.textContent = msg;
+    errorEl.classList.remove("hidden");
+  } else {
+    alert(msg);
+  }
+}
 
 function getAllowedModules(role) {
   return NAV_CONFIG[role] || NAV_CONFIG.guest;
@@ -134,6 +146,14 @@ function renderActiveModule() {
   const container = document.getElementById("module-container");
   if (!container || !appState.user) return;
 
+  // Keep staffUsers and users synced for modules expecting either key
+  const mergedUsers = getAllCandidateUsers();
+  const stateView = {
+    ...appState,
+    staffUsers: appState.staffUsers.length ? appState.staffUsers : mergedUsers,
+    users: appState.users.length ? appState.users : mergedUsers
+  };
+
   const helpers = {
     navigateTo,
     openModal,
@@ -154,26 +174,26 @@ function renderActiveModule() {
 
   switch (appState.activeModule) {
     case "roomGrid":
-      renderRoomGrid(container, appState, helpers);
+      renderRoomGrid(container, stateView, helpers);
       break;
     case "reservations":
-      renderReservations(container, appState, helpers, appState.moduleParams);
+      renderReservations(container, stateView, helpers, appState.moduleParams);
       break;
     case "billingPos":
-      renderBillingPos(container, appState, helpers, appState.moduleParams);
+      renderBillingPos(container, stateView, helpers, appState.moduleParams);
       break;
     case "housekeeping":
-      renderHousekeeping(container, appState, helpers);
+      renderHousekeeping(container, stateView, helpers);
       break;
     case "reports":
-      renderReports(container, appState, helpers);
+      renderReports(container, stateView, helpers);
       break;
     case "adminSettings":
-      renderAdminSettings(container, appState, helpers);
+      renderAdminSettings(container, stateView, helpers);
       break;
     case "guestPortal":
     default:
-      renderGuestPortal(container, appState, helpers);
+      renderGuestPortal(container, stateView, helpers);
       break;
   }
 }
@@ -200,115 +220,114 @@ function enterAppShell(user) {
 
 function getAllCandidateUsers() {
   const map = new Map();
-  DEFAULT_USERS.forEach((u) => map.set(u.username.toLowerCase(), u));
-  (appState.staffUsers || []).forEach((u) => {
+  FALLBACK_USERS.forEach((u) => map.set(u.username.toLowerCase(), u));
+  [...(appState.users || []), ...(appState.staffUsers || [])].forEach((u) => {
     if (u?.username) map.set(String(u.username).trim().toLowerCase(), u);
   });
   return Array.from(map.values());
 }
 
 window.doLogin = async function () {
-  const usernameInput = document.getElementById("login-username");
-  const passwordInput = document.getElementById("login-password");
-  const errorEl = document.getElementById("login-error");
+  try {
+    const username = (document.getElementById("login-username")?.value || "").trim().toLowerCase();
+    const password = (document.getElementById("login-password")?.value || "").trim();
+    document.getElementById("login-error")?.classList.add("hidden");
 
-  const username = (usernameInput?.value || "").trim().toLowerCase();
-  const password = (passwordInput?.value || "").trim();
-
-  if (errorEl) errorEl.classList.add("hidden");
-
-  if (!username || !password) {
-    if (errorEl) {
-      errorEl.textContent = "Please enter both username and password.";
-      errorEl.classList.remove("hidden");
+    if (!username || !password) {
+      showLoginError("Please enter both username and password.");
+      return;
     }
-    return;
-  }
 
-  // Support custom authenticateUser in db.js if present
-  if (typeof db.authenticateUser === "function") {
-    try {
-      const authUser = await db.authenticateUser(username, password);
-      if (authUser) {
-        enterAppShell(authUser);
-        return;
+    if (typeof db.authenticateUser === "function") {
+      try {
+        const authUser = await db.authenticateUser(username, password);
+        if (authUser) {
+          enterAppShell(authUser);
+          return;
+        }
+      } catch (err) {
+        console.warn("authenticateUser check skipped:", err);
       }
-    } catch (err) {
-      console.warn("db.authenticateUser fallback:", err);
     }
-  }
 
-  const users = getAllCandidateUsers();
-  const matchedUser = users.find((u) => {
-    const uName = String(u.username || "").trim().toLowerCase();
-    const uPass = String(u.password ?? u.passwordHash ?? u.pass ?? "");
-    return uName === username && uPass === password;
-  });
+    const users = getAllCandidateUsers();
+    const matchedUser = users.find((u) => {
+      const uName = String(u.username || "").trim().toLowerCase();
+      const uPass = String(u.password ?? u.passwordHash ?? u.pass ?? "");
+      return uName === username && uPass === password;
+    });
 
-  if (!matchedUser) {
-    if (errorEl) {
-      errorEl.textContent = "Invalid username or password.";
-      errorEl.classList.remove("hidden");
+    if (!matchedUser) {
+      showLoginError("Invalid username or password.");
+      return;
     }
-    return;
-  }
 
-  if (matchedUser.active === false || matchedUser.status === "disabled") {
-    if (errorEl) {
-      errorEl.textContent = "This account has been deactivated by an administrator.";
-      errorEl.classList.remove("hidden");
+    if (matchedUser.active === false || matchedUser.status === "disabled") {
+      showLoginError("This account has been deactivated by an administrator.");
+      return;
     }
-    return;
-  }
 
-  enterAppShell(matchedUser);
+    enterAppShell(matchedUser);
+  } catch (err) {
+    console.error("Login error:", err);
+    showLoginError("Login error: " + (err?.message || err));
+  }
 };
 
 window.doSignup = async function () {
-  const name = (document.getElementById("signup-name")?.value || "").trim();
-  const phone = (document.getElementById("signup-phone")?.value || "").trim();
-  const email = (document.getElementById("signup-email")?.value || "").trim();
-  const username = (document.getElementById("signup-username")?.value || "").trim();
-  const password = (document.getElementById("signup-password")?.value || "").trim();
-  const errorEl = document.getElementById("signup-error");
+  try {
+    const name = (document.getElementById("signup-name")?.value || "").trim();
+    const phone = (document.getElementById("signup-phone")?.value || "").trim();
+    const email = (document.getElementById("signup-email")?.value || "").trim();
+    const username = (document.getElementById("signup-username")?.value || "").trim();
+    const password = (document.getElementById("signup-password")?.value || "").trim();
+    const errorEl = document.getElementById("signup-error");
 
-  if (errorEl) errorEl.classList.add("hidden");
+    if (errorEl) errorEl.classList.add("hidden");
 
-  if (!name || !phone || !email || !username || !password) {
+    if (!name || !phone || !email || !username || !password) {
+      if (errorEl) {
+        errorEl.textContent = "Please fill in all fields to create your guest account.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const exists = getAllCandidateUsers().some(
+      (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
+    );
+    if (exists) {
+      if (errorEl) {
+        errorEl.textContent = "That username is already taken. Please choose another.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const newGuest = {
+      name,
+      phone,
+      email,
+      username,
+      password,
+      role: "guest",
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+
+    let created = newGuest;
+    if (typeof db.createRecord === "function") {
+      created = (await db.createRecord("staff_users", newGuest)) || newGuest;
+    }
+    enterAppShell(created);
+  } catch (err) {
+    console.error("Signup error:", err);
+    const errorEl = document.getElementById("signup-error");
     if (errorEl) {
-      errorEl.textContent = "Please fill in all fields to create your guest account.";
+      errorEl.textContent = "Signup error: " + (err?.message || err);
       errorEl.classList.remove("hidden");
     }
-    return;
   }
-
-  const exists = getAllCandidateUsers().some(
-    (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
-  );
-  if (exists) {
-    if (errorEl) {
-      errorEl.textContent = "That username is already taken. Please choose another.";
-      errorEl.classList.remove("hidden");
-    }
-    return;
-  }
-
-  const newGuest = {
-    name,
-    phone,
-    email,
-    username,
-    password,
-    role: "guest",
-    active: true,
-    createdAt: new Date().toISOString()
-  };
-
-  let created = newGuest;
-  if (typeof db.createRecord === "function") {
-    created = (await db.createRecord("staff_users", newGuest)) || newGuest;
-  }
-  enterAppShell(created);
 };
 
 window.doLogout = function () {
@@ -342,7 +361,7 @@ async function bootstrap() {
   const badge = document.getElementById("db-mode-badge");
   if (badge) {
     const mode = dbStatus?.mode || (typeof dbStatus === "string" ? dbStatus : "local");
-    badge.textContent = mode === "firebase" ? "Firebase Live" : "Local Ready";
+    badge.textContent = mode === "firebase" ? "Firebase Live" : "Ready";
   }
 
   const collections = [
@@ -352,33 +371,37 @@ async function bootstrap() {
     ["payments", "payments"],
     ["audit_logs", "auditLogs"],
     ["staff_users", "staffUsers"],
+    ["users", "users"],
     ["settings", "settings"]
   ];
 
   if (typeof db.subscribeCollection === "function") {
     collections.forEach(([colName, stateKey]) => {
-      db.subscribeCollection(colName, (items) => {
-        appState[stateKey] = Array.isArray(items) ? items : [];
+      try {
+        db.subscribeCollection(colName, (items) => {
+          appState[stateKey] = Array.isArray(items) ? items : [];
 
-        if (stateKey === "staffUsers" && appState.user) {
-          const refreshed = appState.staffUsers.find(
-            (u) => u.id === appState.user.id || u.username === appState.user.username
-          );
-          if (refreshed) {
-            appState.user = refreshed;
-            const nameEl = document.getElementById("current-user-name");
-            if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+          if ((stateKey === "staffUsers" || stateKey === "users") && appState.user) {
+            const refreshed = appState[stateKey].find(
+              (u) => u.id === appState.user.id || u.username === appState.user.username
+            );
+            if (refreshed) {
+              appState.user = refreshed;
+              const nameEl = document.getElementById("current-user-name");
+              if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+            }
           }
-        }
 
-        if (appState.user) {
-          renderActiveModule();
-        }
-      });
+          if (appState.user) {
+            renderActiveModule();
+          }
+        });
+      } catch (err) {
+        console.warn(`Could not subscribe to ${colName}:`, err);
+      }
     });
   }
 
-  // Restore saved session if present
   const savedRaw = localStorage.getItem("hotel_session_user");
   if (savedRaw) {
     try {
