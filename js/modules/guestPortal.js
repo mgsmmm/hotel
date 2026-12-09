@@ -87,11 +87,24 @@ function getRoomPreview(room) {
       amenities: []
     };
   }
-  return (
+
+  const base =
     ROOM_PREVIEWS[room.subTier] ||
     ROOM_PREVIEWS[room.type] ||
-    ROOM_PREVIEWS["Standard Room"]
-  );
+    ROOM_PREVIEWS["Standard Room"];
+
+  const customAmenities = Array.isArray(room.customAmenities)
+    ? room.customAmenities.filter(Boolean)
+    : typeof room.customAmenities === "string" && room.customAmenities.trim()
+    ? room.customAmenities.split(",").map((s) => s.trim()).filter(Boolean)
+    : null;
+
+  return {
+    image: base.image,
+    badge: room.customBadge || base.badge,
+    specs: room.customSpecs || base.specs,
+    amenities: customAmenities && customAmenities.length > 0 ? customAmenities : base.amenities
+  };
 }
 
 function buildRightPreviewCardHtml(room, currency) {
