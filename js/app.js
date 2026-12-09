@@ -17,6 +17,17 @@ import { renderAdminSettings } from "./modules/adminSettings.js";
 import { renderGuestPortal } from "./modules/guestPortal.js";
 
 const SESSION_KEY = "hotelos_session_user";
+const ACTIVE_MODULE_KEY = "hotelos_active_module";
+
+const MODULE_SEARCH_PLACEHOLDERS = {
+  roomGrid: "Search rooms, floor, type, or guest...",
+  reservations: "Search guest, booking ID, or room...",
+  billingPos: "Search folios, guests, or charges...",
+  housekeeping: "Search room number or status...",
+  reports: "Search receipts, logs, or staff...",
+  adminSettings: "Search users, roles, or rates...",
+  guestPortal: "Search rooms or bookings..."
+};
 
 const ROLE_LABELS = {
   admin: "Administrator",
@@ -53,7 +64,8 @@ const NAV_CONFIG = {
 
 const appState = {
   user: null,
-  activeModule: "roomGrid",
+  activeModule: localStorage.getItem(ACTIVE_MODULE_KEY) || "roomGrid",
+  searchQuery: "",
   moduleParams: {},
   rooms: [],
   bookings: [],
@@ -63,6 +75,82 @@ const appState = {
   staffUsers: [],
   settings: []
 };
+
+function applyModuleSearchFilter() {
+  const container = document.getElementById("module-container");
+  const clearBtn = document.getElementById("module-search-clear");
+  if (!container) return;
+
+  const query = (appState.searchQuery || "").trim().toLowerCase();
+  if (clearBtn) {
+    clearBtn.classList.toggle("hidden", query.length === 0);
+  }
+
+  // Allow individual modules to register a custom filter hook if needed
+  if (typeof window.filterActiveModule === "function") {
+    window.filterActiveModule(query);
+    return;
+  }
+
+  // 1. Filter all table body rows across every module
+  const tableRows = container.querySelectorAll("tbody tr");
+  tableRows.forEach((row) => {
+    const match = !query || row.textContent.toLowerCase().includes(query);
+    row.style.display = match ? "" : "none";
+  });
+
+  // 2. Filter card grids (Room Grid cards, Housekeeping cards, Guest Portal cards, etc.)
+  const grids = container.querySelectorAll(".grid");
+  grids.forEach((grid) => {
+    const children = Array.from(grid.children);
+    // Only filter grids that hold multiple item cards (e.g. room cards, booking cards)
+    if (children.length < 2) return;
+    // Skip top KPI summary strip grids unless they contain room/item cards
+    const isCardCollection = children.some(
+      (el) =>
+        el.querySelector("button") ||
+        /room|booking|guest|floor|clean|dirty|available|occupied|suite|deluxe|standard/i.test(
+          el.textContent
+        )
+    );
+    if (!isCardCollection) return;
+
+    children.forEach((card) => {
+      // Do not hide cards that contain nested tables or form inputs
+      if (card.querySelector("table, form")) return;
+      const match = !query || card.textContent.toLowerCase().includes(query);
+      card.style.display = match ? "" : "none";
+    });
+  });
+
+  // 3. Filter stacked list items (audit logs, activity feeds, task rows)
+  container.querySelectorAll(".divide-y > div, [data-searchable]").forEach((item) => {
+    if (item.querySelector("table, form")) return;
+    const match = !query || item.textContent.toLowerCase().includes(query);
+    item.style.display = match ? "" : "none";
+  });
+}
+
+function initModuleSearchBar() {
+  const input = document.getElementById("module-search-input");
+  const clearBtn = document.getElementById("module-search-clear");
+  if (!input || input.dataset.bound === "true") return;
+
+  input.dataset.bound = "true";
+  input.addEventListener("input", (e) => {
+    appState.searchQuery = e.target.value;
+    applyModuleSearchFilter();
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      appState.searchQuery = "";
+      input.value = "";
+      applyModuleSearchFilter();
+      input.focus();
+    });
+  }
+}
 
 function showLoginError(msg) {
   const errorEl = document.getElementById("login-error");
@@ -130,6 +218,20 @@ function navigateTo(moduleId, params = {}) {
 
   appState.activeModule = target.id;
   appState.moduleParams = params;
+  localStorage.setItem(ACTIVE_MODULE_KEY, target.id);
+
+  // Reset search bar and update placeholder for the newly active module
+  appState.searchQuery = "";
+  window.filterActiveModule = null;
+  const searchInput = document.getElementById("module-search-input");
+  const clearBtn = document.getElementById("module-search-clear");
+  if (searchInput) {
+    searchInput.value = "";
+    searchInput.placeholder = MODULE_SEARCH_PLACEHOLDERS[target.id] || "Search module...";
+  }
+  if (clearBtn) {
+    clearBtn.classList.add("hidden");
+  }
 
   const titleEl = document.getElementById("module-title");
   const subEl = document.getElementById("module-subtitle");
@@ -220,6 +322,11 @@ function renderActiveModule() {
       renderGuestPortal(container, appState, helpers);
       break;
   }
+
+  // Re-apply active search filter after module renders or updates from live data
+  if (appState.searchQuery) {
+    applyModuleSearchFilter();
+  }
 }
 
 function enterAppShell(user) {
@@ -229,14 +336,17 @@ function enterAppShell(user) {
   document.getElementById("login-view")?.classList.add("hidden");
   document.getElementById("app-shell")?.classList.remove("hidden");
 
+  initModuleSearchBar();
+
   const nameEl = document.getElementById("current-user-name");
   const roleEl = document.getElementById("current-user-role-badge");
   if (nameEl) nameEl.textContent = user.name || user.username;
   if (roleEl) roleEl.textContent = ROLE_LABELS[user.role] || user.role;
 
+  const savedModule = localStorage.getItem(ACTIVE_MODULE_KEY) || appState.activeModule;
   const allowed = getAllowedModules(user.role);
-  const initialModule = allowed.some((m) => m.id === appState.activeModule)
-    ? appState.activeModule
+  const initialModule = allowed.some((m) => m.id === savedModule)
+    ? savedModule
     : allowed[0].id;
 
   navigateTo(initialModule);
@@ -371,8 +481,10 @@ window.doSignup = async function () {
 
 window.doLogout = function () {
   appState.user = null;
+  appState.searchQuery = "";
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem("hotel_session_user");
+  localStorage.removeItem(ACTIVE_MODULE_KEY);
 
   document.getElementById("app-shell")?.classList.add("hidden");
   document.getElementById("login-view")?.classList.remove("hidden");
@@ -389,7 +501,7 @@ async function bootstrap() {
     });
   }
 
-  // 1. Restore session immediately so refreshing never logs you out
+  // 1. Restore session & active tab immediately so refreshing never logs you out or resets tab
   const savedRaw =
     localStorage.getItem(SESSION_KEY) ||
     localStorage.getItem("hotel_session_user");
