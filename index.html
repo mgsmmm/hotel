@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hotel Management System</title>
+  <title>Hotel MS</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -41,10 +41,13 @@
   <section id="login-view" class="min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-xl">
       <div class="text-center mb-6">
-
- <!-- THE ICOOOOOONNNNNNNNN!!!!!!!!!!!!!!!!!! (ICON) -->   
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-600 dark:text-sky-400 font-bold text-xl mb-3">
-          HMS
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-600 dark:text-sky-400 mb-3">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 21h18" />
+            <path d="M5 21V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14" />
+            <path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4" />
+            <path d="M9 9h.01M15 9h.01M9 12h.01M15 12h.01" />
+          </svg>
         </div>
         <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Hotel <span class="text-sky-600 dark:text-sky-400">MS</span></h1>
       </div>
@@ -143,7 +146,17 @@
     <aside class="w-full md:w-64 md:h-screen md:sticky md:top-0 bg-panel border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between shrink-0">
       <div class="flex-1 overflow-y-auto">
         <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Hotel <span class="text-sky-600 dark:text-sky-400">PMS</span></span>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-600 dark:text-sky-400">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 21h18" />
+                <path d="M5 21V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14" />
+                <path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4" />
+                <path d="M9 9h.01M15 9h.01M9 12h.01M15 12h.01" />
+              </svg>
+            </span>
+            <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Hotel <span class="text-sky-600 dark:text-sky-400">MS</span></span>
+          </div>
           <span id="db-mode-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
             Ready
           </span>
@@ -198,7 +211,6 @@
   </div>
 
   <script>
-    // Theme Dropdown Manager (Light, Dark, System; Defaults to Light)
     window.applyTheme = function (mode) {
       var selected = mode || "light";
       localStorage.setItem("hotel_theme", selected);
@@ -259,6 +271,6 @@
     });
   </script>
 
-  <script type="module" src="js/app.js?v=11"></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>
