@@ -16,9 +16,48 @@ function matchesRoleFilter(roleText, actorName, staffUsers) {
   return roleFilter === "ADMIN" ? admin : !admin;
 }
 
-function getPaymentAmount(p) {
-  const val = Number(p.totalPaid ?? p.amount ?? p.total ?? p.grandTotal ?? 0);
-  return Number.isFinite(val) ? val : 0;
+function getPaymentAmount(p, bookings = [], folioItems = [], taxRate = 12) {
+  const directCandidates = [
+    p.totalPaid,
+    p.amountPaid,
+    p.amount,
+    p.grandTotal,
+    p.total,
+    p.paidAmount
+  ];
+
+  for (const raw of directCandidates) {
+    if (raw !== undefined && raw !== null && raw !== "") {
+      const cleaned = Number(String(raw).replace(/[^0-9.-]/g, ""));
+      if (Number.isFinite(cleaned) && cleaned > 0) {
+        return cleaned;
+      }
+    }
+  }
+
+  // Fallback: compute from subtotal + tax if stored on payment
+  const sub = Number(p.subtotal ?? 0);
+  const tax = Number(p.tax ?? 0);
+  if (Number.isFinite(sub + tax) && sub + tax > 0) {
+    return sub + tax;
+  }
+
+  // Fallback for legacy receipts: calculate from linked booking / folio items
+  if (p.bookingId) {
+    const items = folioItems.filter((f) => f.bookingId === p.bookingId && !f.voided);
+    if (items.length > 0) {
+      const folioSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
+      return folioSub + folioSub * (taxRate / 100);
+    }
+
+    const booking = bookings.find((b) => b.id === p.bookingId);
+    if (booking) {
+      const bTotal = Number(booking.totalAmount ?? booking.total ?? 0);
+      if (Number.isFinite(bTotal) && bTotal > 0) return bTotal;
+    }
+  }
+
+  return 0;
 }
 
 function getReceiptLabel(p) {
@@ -29,9 +68,11 @@ function getReceiptLabel(p) {
 
 export function renderReports(container, state, helpers) {
   const { rooms, bookings, payments, settings } = state;
+  const folioItems = state.folioItems || [];
   const auditLogs = state.auditLogs || [];
   const staffUsers = state.staffUsers || [];
   const currency = settings[0]?.currency || "₱";
+  const taxRate = Number(settings[0]?.taxRate ?? 12);
 
   const sortedPayments = [...payments].sort(
     (a, b) => new Date(b.paidAt || b.createdAt || 0) - new Date(a.paidAt || a.createdAt || 0)
@@ -46,7 +87,12 @@ export function renderReports(container, state, helpers) {
     matchesRoleFilter(p.processedRole, p.processedBy, staffUsers)
   );
 
-  // Split Activity Log vs Housekeeping Log (with fallback to current dirty/cleaned rooms if no housekeeping audit logs exist yet)
+  // Collected Revenue is the exact sum of every row's Amount Paid in filteredPayments
+  const totalRevenue = filteredPayments.reduce(
+    (sum, p) => sum + getPaymentAmount(p, bookings, folioItems, taxRate),
+    0
+  );
+
   const isHousekeepingLog = (log) => {
     const text = `${log.action || ""} ${log.details || ""} ${log.actorRole || ""}`.toLowerCase();
     return (
@@ -81,7 +127,6 @@ export function renderReports(container, state, helpers) {
   const filteredHousekeepingLogs =
     loggedHousekeeping.length > 0 ? loggedHousekeeping : roomStatusFallback;
 
-  const totalRevenue = filteredPayments.reduce((s, p) => s + getPaymentAmount(p), 0);
   const occupiedCount = rooms.filter((r) => r.status === "occupied").length;
   const occupancyRate = rooms.length ? Math.round((occupiedCount / rooms.length) * 100) : 0;
 
@@ -127,7 +172,7 @@ export function renderReports(container, state, helpers) {
               ? `<tr><td colspan="7" class="py-12 text-center text-slate-500">No payment receipts match this filter.</td></tr>`
               : filteredPayments
                   .map((p) => {
-                    const amt = getPaymentAmount(p);
+                    const amt = getPaymentAmount(p, bookings, folioItems, taxRate);
                     const admin = isAdminRecord(p.processedRole, p.processedBy, staffUsers);
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
@@ -150,7 +195,7 @@ export function renderReports(container, state, helpers) {
                         }</td>
                         <td class="py-3 text-right font-mono font-bold text-emerald-400">${currency}${amt.toLocaleString(
                       undefined,
-                      { minimumFractionDigits: 2 }
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                     )}</td>
                       </tr>
                     `;
@@ -258,7 +303,7 @@ export function renderReports(container, state, helpers) {
           })</p>
           <p class="text-2xl font-bold text-emerald-400 mt-1">${currency}${totalRevenue.toLocaleString(
     undefined,
-    { minimumFractionDigits: 2 }
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
   )}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
