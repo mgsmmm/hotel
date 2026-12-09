@@ -7,31 +7,11 @@ export const DEFAULT_ACCOUNTS = [
     id: "u1",
     name: "Mark Admin",
     username: "mark123admin",
+    phone: "",
+    email: "",
     password: "mercado0919",
-    role: ROLES.ADMIN
-  },
-  {
-    id: "u2",
-    name: "Mark Staff",
-    username: "mark123staff",
-    password: "mercado0919",
-    role: ROLES.FRONT_DESK
-  },
-  {
-    id: "u3",
-    name: "Mark Guest",
-    username: "mark123guest",
-    phone: "0917-000-0000",
-    email: "guest@hotel.com",
-    password: "mercado0919",
-    role: ROLES.GUEST
-  },
-  {
-    id: "u4",
-    name: "Maria Santos",
-    username: "mark123housekeeping",
-    password: "mercado0919",
-    role: ROLES.HOUSEKEEPING
+    role: ROLES.ADMIN,
+    active: true
   }
 ];
 
