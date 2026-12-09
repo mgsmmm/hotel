@@ -1,12 +1,17 @@
-const MODULE_PATHS = {
-  roomGrid: ["./modules/roomGrid.js", "renderRoomGrid"],
-  reservations: ["./modules/reservations.js", "renderReservations"],
-  billingPos: ["./modules/billingPos.js", "renderBillingPos"],
-  housekeeping: ["./modules/housekeeping.js", "renderHousekeeping"],
-  guestPortal: ["./modules/guestPortal.js", "renderGuestPortal"],
-  reports: ["./modules/reports.js", "renderReports"],
-  adminSettings: ["./modules/adminSettings.js", "renderAdminSettings"]
-};
+import {
+  initDatabase,
+  subscribeCollection,
+  createRecord,
+  updateRecord,
+  deleteRecord
+} from "./services/db.js";
+import { renderRoomGrid } from "./modules/roomGrid.js";
+import { renderReservations } from "./modules/reservations.js";
+import { renderBillingPos } from "./modules/billingPos.js";
+import { renderHousekeeping } from "./modules/housekeeping.js";
+import { renderReports } from "./modules/reports.js";
+import { renderAdminSettings } from "./modules/adminSettings.js";
+import { renderGuestPortal } from "./modules/guestPortal.js";
 
 const ROLE_LABELS = {
   admin: "Administrator",
@@ -15,383 +20,345 @@ const ROLE_LABELS = {
   guest: "Hotel Guest"
 };
 
-const PERMISSION_MATRIX = {
-  guestPortal: {
-    label: "Book a Room & My Stay",
-    subtitle: "Reserve a room with your contact details and view your stay",
-    allowedRoles: ["guest", "admin"]
-  },
-  roomGrid: {
-    label: "Room Grid (Live Status)",
-    subtitle: "Live occupancy, room status & quick actions",
-    allowedRoles: ["admin", "front_desk", "housekeeping"]
-  },
-  reservations: {
-    label: "Reservations & Check-In",
-    subtitle: "Create, edit, cancel bookings and assign rooms",
-    allowedRoles: ["admin", "front_desk"]
-  },
-  billingPos: {
-    label: "Billing & POS / Invoices",
-    subtitle: "Guest folios, incidental charges, settlements & receipts",
-    allowedRoles: ["admin", "front_desk", "housekeeping"]
-  },
-  housekeeping: {
-    label: "Housekeeping Task Board",
-    subtitle: "Room turnover queue, rush requests & incident reports",
-    allowedRoles: ["admin", "front_desk", "housekeeping"]
-  },
-  reports: {
-    label: "Reports & Revenue Logs",
-    subtitle: "Financial audit & shift collections",
-    allowedRoles: ["admin", "front_desk"]
-  },
-  adminSettings: {
-    label: "Admin Panel (Users & Rates)",
-    subtitle: "Manage staff & guest accounts, room types & tax rates",
-    allowedRoles: ["admin"]
-  }
+const NAV_CONFIG = {
+  admin: [
+    { id: "roomGrid", label: "Room Grid (Live Status)", title: "Room Grid", subtitle: "Live occupancy, room status & quick actions" },
+    { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
+    { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
+    { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Room turnover queue, rush cleans & maintenance status" },
+    { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Collected revenue, payment receipts & staff activity audit logs" },
+    { id: "adminSettings", label: "Admin Panel (Users & Rates)", title: "Admin Panel", subtitle: "Manage room rates, hotel tax settings & user accounts" },
+    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Preview room categories, reserve a room & track stay charges" }
+  ],
+  front_desk: [
+    { id: "roomGrid", label: "Room Grid (Live Status)", title: "Room Grid", subtitle: "Live occupancy, room status & quick actions" },
+    { id: "reservations", label: "Reservations & Check-In", title: "Reservations & Check-In", subtitle: "Manage incoming bookings, walk-ins & room assignments" },
+    { id: "billingPos", label: "Billing & POS / Invoices", title: "Billing & POS / Invoices", subtitle: "Guest folios, incidental charges & payment settlement" },
+    { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Monitor room readiness and flag rush cleans" },
+    { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Payment receipts & staff activity audit logs" }
+  ],
+  housekeeping: [
+    { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Clean dirty rooms, clear rush queue & report maintenance" },
+    { id: "roomGrid", label: "Room Grid (Live Status)", title: "Room Grid", subtitle: "View current room occupancy and status across floors" }
+  ],
+  guest: [
+    { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Reserve a room with your contact details and view your stay" }
+  ]
 };
-
-const DEFAULT_ACCOUNTS = [
-  { id: "u1", name: "Mark Admin", username: "mark123admin", password: "mercado0919", role: "admin" },
-  { id: "u2", name: "Mark Staff", username: "mark123staff", password: "mercado0919", role: "front_desk" },
-  { id: "u3", name: "Mark Guest", username: "mark123guest", phone: "0917-000-0000", email: "guest@hotel.com", password: "mercado0919", role: "guest" },
-  { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping" }
-];
 
 const appState = {
   user: null,
   activeModule: "roomGrid",
-  activeParams: {},
+  moduleParams: {},
   rooms: [],
   bookings: [],
   folioItems: [],
   payments: [],
-  staffUsers: JSON.parse(localStorage.getItem("hotelos_staff_users") || "null") || [...DEFAULT_ACCOUNTS],
-  settings: [{ id: "general", taxRate: 12, currency: "₱", hotelName: "GrandStay Hotel" }]
+  auditLogs: [],
+  staffUsers: [],
+  settings: []
 };
 
-let dbService = null;
-let firebaseReady = false;
+const unsubscribers = [];
 
-const loginView = document.getElementById("login-view");
-const appShell = document.getElementById("app-shell");
-const sidebarNav = document.getElementById("sidebar-nav");
-const moduleTitle = document.getElementById("module-title");
-const moduleSubtitle = document.getElementById("module-subtitle");
-const moduleContainer = document.getElementById("module-container");
-const modalBackdrop = document.getElementById("modal-backdrop");
-const modalContent = document.getElementById("modal-content");
-
-async function hashPassword(plain) {
-  const text = String(plain || "").trim();
-  if (!text) return "";
-  if (/^[a-f0-9]{64}$/i.test(text)) return text.toLowerCase();
-
-  const encoded = new TextEncoder().encode(text);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", encoded);
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+function getAllowedModules(role) {
+  return NAV_CONFIG[role] || NAV_CONFIG.guest;
 }
-
-function getDefaultModule(role) {
-  if (role === "guest") return "guestPortal";
-  if (role === "housekeeping") return "housekeeping";
-  return "roomGrid";
-}
-
-function canAccess(role, moduleKey) {
-  const mod = PERMISSION_MATRIX[moduleKey];
-  return mod ? mod.allowedRoles.includes(role) : false;
-}
-
-function detectRoleFromUsername(u) {
-  if (u.endsWith("admin")) return "admin";
-  if (u.endsWith("staff")) return "front_desk";
-  if (u.endsWith("guest")) return "guest";
-  if (u.endsWith("housekeeping")) return "housekeeping";
-  return null;
-}
-
-const helpers = {
-  navigateTo(moduleKey, params = {}) {
-    if (!appState.user) return;
-    if (!canAccess(appState.user.role, moduleKey)) {
-      alert("Access Denied: Your role cannot access this section.");
-      return;
-    }
-    appState.activeModule = moduleKey;
-    appState.activeParams = params;
-    renderSidebar();
-    renderActiveModule();
-  },
-  openModal(html) {
-    modalContent.innerHTML = html;
-    modalBackdrop.classList.remove("hidden");
-    modalBackdrop.classList.add("flex");
-  },
-  closeModal() {
-    modalBackdrop.classList.add("hidden");
-    modalBackdrop.classList.remove("flex");
-    modalContent.innerHTML = "";
-  }
-};
-
-modalBackdrop.addEventListener("click", (e) => {
-  if (e.target === modalBackdrop) helpers.closeModal();
-});
 
 function renderSidebar() {
-  const role = appState.user.role;
-  const entries = Object.entries(PERMISSION_MATRIX).filter(([key]) => canAccess(role, key));
+  const nav = document.getElementById("sidebar-nav");
+  if (!nav || !appState.user) return;
 
-  sidebarNav.innerHTML = entries
-    .map(([key, config]) => {
-      const active = appState.activeModule === key;
+  const items = getAllowedModules(appState.user.role);
+  nav.innerHTML = items
+    .map((item) => {
+      const isActive = appState.activeModule === item.id;
       return `
-        <button type="button" data-nav-module="${key}"
+        <button
+          type="button"
+          data-nav-id="${item.id}"
           class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${
-            active
-              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-              : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent"
-          }">
-          <span>${config.label}</span>
-          ${active ? `<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>` : ""}
+            isActive
+              ? "bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-semibold"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white border border-transparent"
+          }"
+        >
+          <span>${item.label}</span>
+          ${isActive ? `<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>` : ""}
         </button>
       `;
     })
     .join("");
 
-  sidebarNav.onclick = (e) => {
-    const btn = e.target.closest("button[data-nav-module]");
-    if (btn) helpers.navigateTo(btn.dataset.navModule);
-  };
+  nav.querySelectorAll("[data-nav-id]").forEach((btn) => {
+    btn.onclick = () => navigateTo(btn.dataset.navId);
+  });
 }
 
-async function renderActiveModule() {
+function openModal(html) {
+  const backdrop = document.getElementById("modal-backdrop");
+  const content = document.getElementById("modal-content");
+  if (!backdrop || !content) return;
+  content.innerHTML = html;
+  backdrop.classList.remove("hidden");
+  backdrop.classList.add("flex");
+}
+
+function closeModal() {
+  const backdrop = document.getElementById("modal-backdrop");
+  if (!backdrop) return;
+  backdrop.classList.add("hidden");
+  backdrop.classList.remove("flex");
+}
+
+function navigateTo(moduleId, params = {}) {
   if (!appState.user) return;
-  const key = appState.activeModule;
-  const config = PERMISSION_MATRIX[key];
-  const modSpec = MODULE_PATHS[key];
+  const allowed = getAllowedModules(appState.user.role);
+  const target = allowed.find((m) => m.id === moduleId) || allowed[0];
+  if (!target) return;
 
-  if (!config || !modSpec || !canAccess(appState.user.role, key)) {
-    appState.activeModule = getDefaultModule(appState.user.role);
-    renderSidebar();
-    return renderActiveModule();
-  }
+  appState.activeModule = target.id;
+  appState.moduleParams = params;
 
-  moduleTitle.textContent = config.label;
-  moduleSubtitle.textContent = config.subtitle;
-
-  try {
-    const [path, exportName] = modSpec;
-    const mod = await import(path);
-    const renderer = mod[exportName];
-    if (typeof renderer !== "function") {
-      throw new Error(`Missing export ${exportName} in ${path}`);
-    }
-    renderer(moduleContainer, appState, helpers, appState.activeParams);
-  } catch (err) {
-    console.error("Module load error:", err);
-    moduleContainer.innerHTML = `
-      <div class="p-5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
-        <p class="font-bold mb-1">Missing or outdated file: ${modSpec[0].replace("./", "js/")}</p>
-        <p class="text-rose-300/80">${err.message}</p>
-      </div>
-    `;
-  }
-}
-
-function enterApp(user) {
-  appState.user = user;
-  appState.activeModule = getDefaultModule(user.role);
-  appState.activeParams = {};
-  sessionStorage.setItem("hotelos_current_user", JSON.stringify(user));
-
-  document.getElementById("current-user-name").textContent = user.name;
-  document.getElementById("current-user-role-badge").textContent = ROLE_LABELS[user.role] || user.role;
-
-  const dbBadge = document.getElementById("db-mode-badge");
-  dbBadge.textContent = firebaseReady ? "Firebase Live" : "Local Mode";
-
-  loginView.classList.add("hidden");
-  appShell.classList.remove("hidden");
+  const titleEl = document.getElementById("module-title");
+  const subEl = document.getElementById("module-subtitle");
+  const actionsEl = document.getElementById("header-actions");
+  if (titleEl) titleEl.textContent = target.title;
+  if (subEl) subEl.textContent = target.subtitle;
+  if (actionsEl) actionsEl.innerHTML = "";
 
   renderSidebar();
   renderActiveModule();
 }
 
-// LOGIN HANDLER (Verifies SHA-256 Password Hash)
-window.doLogin = async function () {
-  const errEl = document.getElementById("login-error");
-  errEl.classList.add("hidden");
+function renderActiveModule() {
+  const container = document.getElementById("module-container");
+  if (!container || !appState.user) return;
 
-  const username = document.getElementById("login-username").value.trim().toLowerCase();
-  const password = document.getElementById("login-password").value.trim();
+  const helpers = {
+    navigateTo,
+    openModal,
+    closeModal,
+    logActivity: async (action, target, details = "") => {
+      if (!appState.user) return;
+      await createRecord("audit_logs", {
+        action,
+        target,
+        details,
+        actorName: appState.user.name,
+        actorUsername: appState.user.username,
+        actorRole: ROLE_LABELS[appState.user.role] || appState.user.role,
+        createdAt: new Date().toISOString()
+      });
+    }
+  };
+
+  switch (appState.activeModule) {
+    case "roomGrid":
+      renderRoomGrid(container, appState, helpers);
+      break;
+    case "reservations":
+      renderReservations(container, appState, helpers, appState.moduleParams);
+      break;
+    case "billingPos":
+      renderBillingPos(container, appState, helpers, appState.moduleParams);
+      break;
+    case "housekeeping":
+      renderHousekeeping(container, appState, helpers);
+      break;
+    case "reports":
+      renderReports(container, appState, helpers);
+      break;
+    case "adminSettings":
+      renderAdminSettings(container, appState, helpers);
+      break;
+    case "guestPortal":
+    default:
+      renderGuestPortal(container, appState, helpers);
+      break;
+  }
+}
+
+function enterAppShell(user) {
+  appState.user = user;
+  localStorage.setItem("hotelms_session_user", JSON.stringify(user));
+
+  document.getElementById("login-view")?.classList.add("hidden");
+  document.getElementById("app-shell")?.classList.remove("hidden");
+
+  const nameEl = document.getElementById("current-user-name");
+  const roleEl = document.getElementById("current-user-role-badge");
+  if (nameEl) nameEl.textContent = user.name || user.username;
+  if (roleEl) roleEl.textContent = ROLE_LABELS[user.role] || user.role;
+
+  const allowed = getAllowedModules(user.role);
+  const initialModule = allowed.some((m) => m.id === appState.activeModule)
+    ? appState.activeModule
+    : allowed[0].id;
+
+  navigateTo(initialModule);
+}
+
+window.doLogin = async function () {
+  const usernameInput = document.getElementById("login-username");
+  const passwordInput = document.getElementById("login-password");
+  const errorEl = document.getElementById("login-error");
+
+  const username = (usernameInput?.value || "").trim().toLowerCase();
+  const password = (passwordInput?.value || "").trim();
+
+  if (errorEl) errorEl.classList.add("hidden");
 
   if (!username || !password) {
-    errEl.textContent = "Please enter both username and password.";
-    errEl.classList.remove("hidden");
-    return;
-  }
-
-  let matched = appState.staffUsers.find(
-    (u) => (u.username || u.email || "").toLowerCase() === username
-  );
-  if (!matched) {
-    matched = DEFAULT_ACCOUNTS.find(
-      (u) => (u.username || u.email || "").toLowerCase() === username
-    );
-  }
-
-  if (!matched && username.startsWith("mark123")) {
-    const inferred = detectRoleFromUsername(username);
-    if (inferred) {
-      matched = {
-        id: "u_" + inferred,
-        name: `Mark (${ROLE_LABELS[inferred]})`,
-        username,
-        password: "mercado0919",
-        role: inferred
-      };
+    if (errorEl) {
+      errorEl.textContent = "Please enter both username and password.";
+      errorEl.classList.remove("hidden");
     }
-  }
-
-  if (!matched) {
-    errEl.textContent = "Invalid username/password (or please sign up).";
-    errEl.classList.remove("hidden");
     return;
   }
 
-  const storedHash = await hashPassword(matched.password || "mercado0919");
-  const inputHash = await hashPassword(password);
+  const matchedUser = appState.staffUsers.find(
+    (u) =>
+      String(u.username || "").trim().toLowerCase() === username &&
+      String(u.password || "") === password
+  );
 
-  if (inputHash !== storedHash) {
-    errEl.textContent = "Invalid username/password (or please sign up).";
-    errEl.classList.remove("hidden");
+  if (!matchedUser) {
+    if (errorEl) {
+      errorEl.textContent = "Invalid username or password.";
+      errorEl.classList.remove("hidden");
+    }
     return;
   }
 
-  enterApp({
-    id: matched.id,
-    name: matched.name,
-    username: matched.username || matched.email,
-    phone: matched.phone || "",
-    email: matched.email || "",
-    role: matched.role
-  });
+  if (matchedUser.active === false) {
+    if (errorEl) {
+      errorEl.textContent = "This account has been deactivated by an administrator.";
+      errorEl.classList.remove("hidden");
+    }
+    return;
+  }
+
+  enterAppShell(matchedUser);
 };
 
-// GUEST SIGN-UP HANDLER (Hashes Password with SHA-256)
 window.doSignup = async function () {
-  const errEl = document.getElementById("signup-error");
-  errEl.classList.add("hidden");
+  const name = (document.getElementById("signup-name")?.value || "").trim();
+  const phone = (document.getElementById("signup-phone")?.value || "").trim();
+  const email = (document.getElementById("signup-email")?.value || "").trim();
+  const username = (document.getElementById("signup-username")?.value || "").trim();
+  const password = (document.getElementById("signup-password")?.value || "").trim();
+  const errorEl = document.getElementById("signup-error");
 
-  const name = document.getElementById("signup-name").value.trim();
-  const phone = document.getElementById("signup-phone").value.trim();
-  const email = document.getElementById("signup-email").value.trim();
-  const username = document.getElementById("signup-username").value.trim().toLowerCase();
-  const password = document.getElementById("signup-password").value.trim();
+  if (errorEl) errorEl.classList.add("hidden");
 
   if (!name || !phone || !email || !username || !password) {
-    errEl.textContent = "Please fill in all fields.";
-    errEl.classList.remove("hidden");
+    if (errorEl) {
+      errorEl.textContent = "Please fill in all fields to create your guest account.";
+      errorEl.classList.remove("hidden");
+    }
     return;
   }
 
-  const exists = [...appState.staffUsers, ...DEFAULT_ACCOUNTS].some(
-    (u) => (u.username || "").toLowerCase() === username
+  const exists = appState.staffUsers.some(
+    (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
   );
   if (exists) {
-    errEl.textContent = "That username is already taken.";
-    errEl.classList.remove("hidden");
+    if (errorEl) {
+      errorEl.textContent = "That username is already taken. Please choose another.";
+      errorEl.classList.remove("hidden");
+    }
     return;
   }
 
-  const hashedPassword = await hashPassword(password);
-
   const newGuest = {
-    id: "g_" + Date.now(),
     name,
     phone,
     email,
     username,
-    password: hashedPassword,
-    role: "guest"
+    password,
+    role: "guest",
+    active: true,
+    createdAt: new Date().toISOString()
   };
 
-  if (dbService && typeof dbService.createRecord === "function") {
+  const created = await createRecord("staff_users", newGuest);
+  enterAppShell(created || newGuest);
+};
+
+window.doLogout = function () {
+  appState.user = null;
+  localStorage.removeItem("hotelms_session_user");
+
+  document.getElementById("app-shell")?.classList.add("hidden");
+  document.getElementById("login-view")?.classList.remove("hidden");
+
+  const passInput = document.getElementById("login-password");
+  if (passInput) passInput.value = "";
+};
+
+async function bootstrap() {
+  const modalBackdrop = document.getElementById("modal-backdrop");
+  if (modalBackdrop) {
+    modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+  }
+
+  const dbStatus = await initDatabase();
+  const badge = document.getElementById("db-mode-badge");
+  if (badge) {
+    badge.textContent = dbStatus?.mode === "firebase" ? "Firebase Live" : "Local Storage";
+  }
+
+  const collections = [
+    ["rooms", "rooms"],
+    ["bookings", "bookings"],
+    ["folio_items", "folioItems"],
+    ["payments", "payments"],
+    ["audit_logs", "auditLogs"],
+    ["staff_users", "staffUsers"],
+    ["settings", "settings"]
+  ];
+
+  collections.forEach(([colName, stateKey]) => {
+    const unsub = subscribeCollection(colName, (items) => {
+      appState[stateKey] = items;
+
+      if (stateKey === "staffUsers" && appState.user) {
+        const refreshed = items.find(
+          (u) => u.id === appState.user.id || u.username === appState.user.username
+        );
+        if (refreshed) {
+          appState.user = refreshed;
+          const nameEl = document.getElementById("current-user-name");
+          if (nameEl) nameEl.textContent = refreshed.name || refreshed.username;
+        }
+      }
+
+      if (appState.user) {
+        renderActiveModule();
+      }
+    });
+    if (typeof unsub === "function") unsubscribers.push(unsub);
+  });
+
+  // Restore saved session if still valid
+  const savedRaw = localStorage.getItem("hotelms_session_user");
+  if (savedRaw) {
     try {
-      const saved = await dbService.createRecord("staff_users", {
-        name,
-        phone,
-        email,
-        username,
-        password: hashedPassword,
-        role: "guest"
-      });
-      newGuest.id = saved.id;
-    } catch (e) {
-      console.warn("Saved guest locally:", e);
+      const parsed = JSON.parse(savedRaw);
+      const validUser =
+        appState.staffUsers.find(
+          (u) => u.username === parsed.username && u.active !== false
+        ) || parsed;
+      if (validUser && validUser.username) {
+        enterAppShell(validUser);
+      }
+    } catch {
+      localStorage.removeItem("hotelms_session_user");
     }
   }
-
-  appState.staffUsers = [...appState.staffUsers, newGuest];
-  localStorage.setItem("hotelos_staff_users", JSON.stringify(appState.staffUsers));
-  enterApp(newGuest);
-};
-
-// LOGOUT HANDLER
-window.doLogout = function () {
-  sessionStorage.removeItem("hotelos_current_user");
-  appState.user = null;
-  appShell.classList.add("hidden");
-  loginView.classList.remove("hidden");
-};
-
-// Restore existing session on refresh
-const existing = sessionStorage.getItem("hotelos_current_user");
-if (existing) {
-  try {
-    enterApp(JSON.parse(existing));
-  } catch (e) {
-    sessionStorage.removeItem("hotelos_current_user");
-  }
 }
 
-// Connect to Firestore in background
-async function initDatabase() {
-  try {
-    const fbMod = await import("./config/firebase.js");
-    dbService = await import("./services/db.js");
-    firebaseReady = Boolean(fbMod.isFirebaseConfigured);
-
-    await dbService.ensureSeedData();
-
-    const collections = [
-      ["rooms", "rooms"],
-      ["bookings", "bookings"],
-      ["folio_items", "folioItems"],
-      ["payments", "payments"],
-      ["staff_users", "staffUsers"],
-      ["settings", "settings"]
-    ];
-
-    collections.forEach(([colName, stateKey]) => {
-      dbService.subscribeCollection(colName, (items) => {
-        appState[stateKey] = items;
-        if (appState.user) {
-          const badge = document.getElementById("db-mode-badge");
-          if (badge) badge.textContent = "Firebase Live";
-          renderActiveModule();
-        }
-      });
-    });
-  } catch (err) {
-    console.warn("Using local state fallback:", err);
-  }
-}
-
-initDatabase();
+bootstrap();
