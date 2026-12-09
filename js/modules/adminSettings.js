@@ -8,9 +8,10 @@ import {
 const ROLE_LABELS = {
   admin: "Administrator",
   front_desk: "Front Desk Staff",
-  housekeeping: "Housekeeping Staff",
-  guest: "Hotel Guest"
+  housekeeping: "Housekeeping Staff"
 };
+
+const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
 
 export function renderAdminSettings(container, appState, helpers) {
   const settings = (appState.settings && appState.settings[0]) || {
@@ -21,9 +22,11 @@ export function renderAdminSettings(container, appState, helpers) {
   };
 
   const currentYear = new Date().getFullYear();
-  const users = [...(appState.staffUsers || [])].sort((a, b) =>
-    String(a.role || "").localeCompare(String(b.role || ""))
-  );
+
+  // Show staff & administrator accounts only (exclude guests)
+  const staffAccounts = (appState.staffUsers || [])
+    .filter((u) => STAFF_ROLES.includes(u.role))
+    .sort((a, b) => String(a.role || "").localeCompare(String(b.role || "")));
 
   // Derive current category rates from live rooms or defaults
   const categoryList = Object.keys(ROOM_CATEGORY_INFO).map((type) => {
@@ -134,62 +137,7 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
       </div>
 
-      <!-- USER ACCOUNTS LIST (RESET PASSWORD ONLY — NO DELETE OR SAVE) -->
-      <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">Registered Accounts (${users.length})</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Resetting an account sets its password back to <span class="font-mono font-semibold">&lt;role&gt;${currentYear}</span>.
-            </p>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th class="py-2.5 px-3">Name</th>
-                <th class="py-2.5 px-3">Username</th>
-                <th class="py-2.5 px-3">Role</th>
-                <th class="py-2.5 px-3">Default Reset Value</th>
-                <th class="py-2.5 px-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200 dark:divide-slate-800/70 text-xs">
-              ${users
-                .map((u) => {
-                  const roleKey = u.role || "guest";
-                  const defaultPass = `${roleKey}${currentYear}`;
-                  return `
-                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
-                      <td class="py-3 px-3 font-semibold text-slate-900 dark:text-white">${u.name || u.username}</td>
-                      <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.username}</td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-medium">
-                          ${ROLE_LABELS[roleKey] || roleKey}
-                        </span>
-                      </td>
-                      <td class="py-3 px-3 font-mono text-slate-500 dark:text-slate-400">${defaultPass}</td>
-                      <td class="py-3 px-3 text-right">
-                        <button type="button"
-                          data-reset-user-id="${u.id}"
-                          data-reset-username="${u.username}"
-                          data-reset-role="${roleKey}"
-                          class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold transition cursor-pointer">
-                          Reset Password
-                        </button>
-                      </td>
-                    </tr>
-                  `;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- ROOM CATEGORY RATES -->
+      <!-- ROOM CATEGORY RATES (ABOVE STAFF ACCOUNTS) -->
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="mb-4">
           <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Category Nightly Rates</h3>
@@ -224,6 +172,61 @@ export function renderAdminSettings(container, appState, helpers) {
             .join("")}
         </div>
       </div>
+
+      <!-- STAFF ACCOUNTS LIST (STAFF ONLY — RESET PASSWORD TO <ROLE><YEAR>) -->
+      <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Staff Accounts (${staffAccounts.length})</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Resetting a staff account sets its password back to <span class="font-mono font-semibold">&lt;role&gt;${currentYear}</span>.
+            </p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th class="py-2.5 px-3">Name</th>
+                <th class="py-2.5 px-3">Username</th>
+                <th class="py-2.5 px-3">Role</th>
+                <th class="py-2.5 px-3">Default Reset Value</th>
+                <th class="py-2.5 px-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800/70 text-xs">
+              ${staffAccounts
+                .map((u) => {
+                  const roleKey = u.role;
+                  const defaultPass = `${roleKey}${currentYear}`;
+                  return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                      <td class="py-3 px-3 font-semibold text-slate-900 dark:text-white">${u.name || u.username}</td>
+                      <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.username}</td>
+                      <td class="py-3 px-3">
+                        <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-medium">
+                          ${ROLE_LABELS[roleKey] || roleKey}
+                        </span>
+                      </td>
+                      <td class="py-3 px-3 font-mono text-slate-500 dark:text-slate-400">${defaultPass}</td>
+                      <td class="py-3 px-3 text-right">
+                        <button type="button"
+                          data-reset-user-id="${u.id}"
+                          data-reset-username="${u.username}"
+                          data-reset-role="${roleKey}"
+                          class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold transition cursor-pointer">
+                          Reset Password
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   `;
 
@@ -249,7 +252,7 @@ export function renderAdminSettings(container, appState, helpers) {
       const role = container.querySelector("#new-staff-role").value;
       const rawPass = container.querySelector("#new-staff-password").value.trim();
 
-      if (!["admin", "front_desk", "housekeeping"].includes(role)) {
+      if (!STAFF_ROLES.includes(role)) {
         alert("Only staff or administrator roles can be created here.");
         return;
       }
@@ -289,12 +292,47 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   }
 
+  // Update Category Rates across matching rooms
+  container.querySelectorAll("[data-apply-rate]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const catType = btn.dataset.applyRate;
+      const input = container.querySelector(`[data-rate-input="${catType}"]`);
+      const newRate = Number(input?.value);
+
+      if (!newRate || newRate <= 0) {
+        alert("Please enter a valid nightly rate.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      try {
+        const matchingRooms = (appState.rooms || []).filter((r) => r.type === catType);
+        await Promise.all(
+          matchingRooms.map((r) => updateRecord("rooms", r.id, { rate: newRate }))
+        );
+
+        await helpers.logActivity?.(
+          "Updated Room Category Rate",
+          catType,
+          `New rate: ${settings.currency || "₱"}${newRate.toLocaleString()} (${matchingRooms.length} rooms)`
+        );
+
+        alert(`Updated ${matchingRooms.length} ${catType}(s) to ${settings.currency || "₱"}${newRate.toLocaleString()}/night.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Apply";
+      }
+    });
+  });
+
   // Reset Password Only (sets password to <role><currentYear>)
   container.querySelectorAll("[data-reset-user-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const userId = btn.dataset.resetUserId;
       const username = btn.dataset.resetUsername;
-      const role = btn.dataset.resetRole || "guest";
+      const role = btn.dataset.resetRole;
       const defaultPassword = `${role}${new Date().getFullYear()}`;
 
       if (!confirm(`Reset password for "${username}" to "${defaultPassword}"?`)) {
@@ -309,7 +347,7 @@ export function renderAdminSettings(container, appState, helpers) {
         await updateRecord("staff_users", userId, { password: hashed });
 
         await helpers.logActivity?.(
-          "Reset User Password",
+          "Reset Staff Password",
           username,
           `Reset to default (${defaultPassword})`
         );
@@ -360,39 +398,4 @@ export function renderAdminSettings(container, appState, helpers) {
       await helpers.resetAllData({ includeAccounts: false });
     });
   }
-
-  // Update Category Rates across matching rooms
-  container.querySelectorAll("[data-apply-rate]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const catType = btn.dataset.applyRate;
-      const input = container.querySelector(`[data-rate-input="${catType}"]`);
-      const newRate = Number(input?.value);
-
-      if (!newRate || newRate <= 0) {
-        alert("Please enter a valid nightly rate.");
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = "Saving...";
-
-      try {
-        const matchingRooms = (appState.rooms || []).filter((r) => r.type === catType);
-        await Promise.all(
-          matchingRooms.map((r) => updateRecord("rooms", r.id, { rate: newRate }))
-        );
-
-        await helpers.logActivity?.(
-          "Updated Room Category Rate",
-          catType,
-          `New rate: ${settings.currency || "₱"}${newRate.toLocaleString()} (${matchingRooms.length} rooms)`
-        );
-
-        alert(`Updated ${matchingRooms.length} ${catType}(s) to ${settings.currency || "₱"}${newRate.toLocaleString()}/night.`);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Apply";
-      }
-    });
-  });
 }
