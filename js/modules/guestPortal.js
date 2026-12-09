@@ -262,14 +262,6 @@ export function showBookingReceiptModal(
           <span class="text-slate-400">Guest Name:</span>
           <strong class="text-white">${booking.guestName}</strong>
         </div>
-        ${
-          isPwdSenior
-            ? `<div class="flex justify-between">
-                <span class="text-slate-400">PWD / Senior ID:</span>
-                <strong class="text-violet-300">${booking.pwdSeniorId || "Verified Discount"}</strong>
-              </div>`
-            : ""
-        }
         <div class="flex justify-between">
           <span class="text-slate-400">Contact:</span>
           <span class="text-slate-200">${booking.guestPhone || "—"} ${booking.guestEmail ? `• ${booking.guestEmail}` : ""}</span>
@@ -425,20 +417,15 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-obsidian/80 border border-slate-800 space-y-2.5">
+          <div class="p-3.5 rounded-xl bg-obsidian/80 border border-slate-800">
             <label class="flex items-center justify-between gap-3 cursor-pointer">
               <div>
                 <p class="text-xs font-semibold text-white">PWD / Senior Citizen Discount</p>
-                <p class="text-[11px] text-slate-400">20% discount + VAT exemption on eligible stay</p>
+                <p class="text-[11px] text-slate-400">Automatic 20% discount + VAT exemption on stay</p>
               </div>
               <input id="gb-pwd-senior" type="checkbox"
                 class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500 focus:ring-violet-400" />
             </label>
-            <div id="gb-pwd-senior-id-wrap" class="hidden">
-              <label class="block text-[11px] font-semibold uppercase tracking-wider text-violet-300 mb-1">PWD / Senior ID Number</label>
-              <input id="gb-pwd-senior-id" type="text" placeholder="e.g. OSCA-12345 or PWD-04-9876"
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-violet-500/40 text-xs text-white focus:outline-none focus:border-violet-400" />
-            </div>
           </div>
 
           <div>
@@ -687,7 +674,6 @@ export function renderGuestPortal(container, state, helpers) {
   const inInput = document.getElementById("gb-in");
   const outInput = document.getElementById("gb-out");
   const pwdSeniorCheckbox = document.getElementById("gb-pwd-senior");
-  const pwdSeniorIdWrap = document.getElementById("gb-pwd-senior-id-wrap");
   const payOptionSelect = document.getElementById("gb-pay-option");
   const submitBtn = document.getElementById("gb-submit-btn");
 
@@ -698,10 +684,6 @@ export function renderGuestPortal(container, state, helpers) {
     const nights = computeStayNights(inInput?.value, outInput?.value);
     const grossSubtotal = Number(selected.rate || 0) * nights;
     const isPwdSenior = Boolean(pwdSeniorCheckbox?.checked);
-
-    if (pwdSeniorIdWrap) {
-      pwdSeniorIdWrap.classList.toggle("hidden", !isPwdSenior);
-    }
 
     const previewCalc = calculateBillBreakdown({
       grossSubtotal,
@@ -805,7 +787,6 @@ export function renderGuestPortal(container, state, helpers) {
     const nights = computeStayNights(checkIn, checkOut);
     const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
     const isPwdSenior = Boolean(document.getElementById("gb-pwd-senior")?.checked);
-    const pwdSeniorId = (document.getElementById("gb-pwd-senior-id")?.value || "").trim();
 
     const payOption = document.getElementById("gb-pay-option").value;
     const method = document.getElementById("gb-pay-method").value;
@@ -832,7 +813,6 @@ export function renderGuestPortal(container, state, helpers) {
       guestEmail: document.getElementById("gb-email").value.trim(),
       notes: document.getElementById("gb-notes").value.trim(),
       isPwdSenior,
-      pwdSeniorId,
       pwdSeniorDiscount: calc.pwdSeniorDiscount,
       checkIn,
       checkOut,
@@ -861,7 +841,6 @@ export function renderGuestPortal(container, state, helpers) {
       roomNumber: room.roomNumber,
       guestName,
       isPwdSenior,
-      pwdSeniorId,
       pwdSeniorDiscount: calc.pwdSeniorDiscount,
       paymentType: payOption === "full" ? "Full Booking Payment" : "20% Downpayment",
       subtotal: paidCalc.discountedSubtotal,
@@ -878,7 +857,7 @@ export function renderGuestPortal(container, state, helpers) {
     await createRecord("audit_logs", {
       action: payOption === "full" ? "Paid Full Reservation" : "Paid 20% Downpayment",
       target: `Room ${room.roomNumber} (${guestName})`,
-      details: `${receiptNo} • ${fmtMoney(currency, amountPaidNow)} via ${method} (Ref: ${referenceNo})${isPwdSenior ? ` • PWD/Senior Discount Applied${pwdSeniorId ? ` [${pwdSeniorId}]` : ""}` : ""}`,
+      details: `${receiptNo} • ${fmtMoney(currency, amountPaidNow)} via ${method} (Ref: ${referenceNo})${isPwdSenior ? " • PWD/Senior Discount Applied" : ""}`,
       actorName: guestName,
       actorUsername: user.username,
       actorRole: "Hotel Guest",
