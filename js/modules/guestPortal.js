@@ -256,13 +256,13 @@ export function renderGuestPortal(container, state, helpers) {
       <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
         <div class="flex items-center justify-between mb-3">
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            Pay Upon Check-In
+            30% Online Deposit
           </span>
           <span id="gb-avail-count" class="text-xs text-slate-400">${initialAvailableRooms.length} rooms available</span>
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your dates and room. Payment and any PWD/Senior discount are handled at check-in.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Pay a 30% deposit online to lock your reservation. PWD/Senior discount can still be applied at check-in.</p>
 
         <form id="guest-book-form" class="space-y-4">
           <div class="grid grid-cols-2 gap-3">
@@ -317,6 +317,22 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Online Deposit Method</label>
+              <select id="gb-pay-method" required
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                <option value="GCash / E-Wallet">GCash / E-Wallet</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Reference No. (Optional)</label>
+              <input id="gb-ref" type="text" placeholder="e.g. GCASH-984312"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
+            </div>
+          </div>
+
           <div class="p-3 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
             <div class="flex justify-between text-slate-400">
               <span id="dp-nights-label">Room Rate (1 night)</span>
@@ -326,12 +342,20 @@ export function renderGuestPortal(container, state, helpers) {
               <span>VAT / Service Tax (${taxRate}%)</span>
               <span id="dp-tax" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
-            <div class="flex justify-between text-sm font-bold text-white pt-1.5 border-t border-slate-800">
-              <span>Estimated Stay Total (Due at Check-In)</span>
-              <span id="dp-total" class="font-mono text-emerald-400">${currency}0.00</span>
+            <div class="flex justify-between text-slate-300 pt-1 border-t border-slate-800">
+              <span>Estimated Stay Total</span>
+              <span id="dp-total" class="font-mono text-white font-semibold">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between text-sm font-bold text-emerald-400 pt-1">
+              <span>Deposit Due Now (30% Online)</span>
+              <span id="dp-deposit" class="font-mono">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-amber-300">
+              <span>Estimated Remaining Balance</span>
+              <span id="dp-balance" class="font-mono">${currency}0.00</span>
             </div>
             <p class="text-[11px] text-slate-400 pt-1">
-              Front desk verifies valid IDs for PWD / Senior Citizen discounts and collects payment upon check-in.
+              Front desk verifies valid IDs for PWD / Senior Citizen discounts (20% off + 0% VAT) upon check-in.
             </p>
           </div>
 
@@ -343,7 +367,7 @@ export function renderGuestPortal(container, state, helpers) {
 
           <button type="submit" id="gb-submit-btn" ${initialAvailableRooms.length === 0 ? "disabled" : ""}
             class="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
-            Confirm Room Reservation
+            Pay 30% Deposit & Confirm Reservation
           </button>
         </form>
       </div>
@@ -355,13 +379,13 @@ export function renderGuestPortal(container, state, helpers) {
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
           <h3 class="text-lg font-bold text-white">My Reservations & Stay Charges</h3>
-          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status and stay balance (settled at check-in / check-out)</p>
+          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, 30% deposit, and remaining stay balance</p>
 
           ${
             myBookings.length === 0
               ? `<div class="py-10 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
                   <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
-                  <p class="text-xs text-slate-500 mt-1">Select your dates and room on the left to reserve your stay.</p>
+                  <p class="text-xs text-slate-500 mt-1">Select your dates and room on the left to reserve your stay with a 30% online deposit.</p>
                 </div>`
               : myBookings
                   .map((b) => {
@@ -379,7 +403,7 @@ export function renderGuestPortal(container, state, helpers) {
                     const addOnSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
                     const grossSub = roomSub + addOnSub;
                     const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
-                    const paidAmount = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+                    const paidAmount = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
 
                     const {
                       pwdSeniorDiscount,
@@ -404,9 +428,11 @@ export function renderGuestPortal(container, state, helpers) {
                               <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
                                 balanceDue <= 0
                                   ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                  : paidAmount > 0
+                                  ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
                                   : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                               }">
-                                ${balanceDue <= 0 ? "Paid" : "Payment Upon Check-In"}
+                                ${balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "30% Deposit Paid" : "Payment Upon Check-In"}
                               </span>
                               ${
                                 isPwdSenior
@@ -427,7 +453,7 @@ export function renderGuestPortal(container, state, helpers) {
                                 : ""
                             }
                             <p class="text-[11px] text-slate-400">Total Bill: <strong class="text-white font-mono">${fmtMoney(currency, total)}</strong></p>
-                            <p class="text-[11px] text-emerald-400">Paid: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
+                            <p class="text-[11px] text-emerald-400">Deposit Paid: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
                             <p class="text-sm font-bold text-amber-300 pt-1">Balance Due: ${fmtMoney(currency, balanceDue)}</p>
                           </div>
                         </div>
@@ -498,15 +524,22 @@ export function renderGuestPortal(container, state, helpers) {
       amountPaid: 0
     });
 
+    const depositAmount = Math.round(calc.totalBill * 0.3 * 100) / 100;
+    const estBalance = Math.max(0, Math.round((calc.totalBill - depositAmount) * 100) / 100);
+
     const nightsLabel = document.getElementById("dp-nights-label");
     const subEl = document.getElementById("dp-subtotal");
     const taxEl = document.getElementById("dp-tax");
     const totalEl = document.getElementById("dp-total");
+    const depositEl = document.getElementById("dp-deposit");
+    const balanceEl = document.getElementById("dp-balance");
 
     if (nightsLabel) nightsLabel.textContent = `Room Rate (${nights} night(s))`;
     if (subEl) subEl.textContent = fmtMoney(currency, grossSubtotal);
     if (taxEl) taxEl.textContent = fmtMoney(currency, calc.tax);
     if (totalEl) totalEl.textContent = fmtMoney(currency, calc.totalBill);
+    if (depositEl) depositEl.textContent = fmtMoney(currency, depositAmount);
+    if (balanceEl) balanceEl.textContent = fmtMoney(currency, estBalance);
     if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
   }
 
@@ -583,6 +616,8 @@ export function renderGuestPortal(container, state, helpers) {
     const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
     const nowIso = new Date().toISOString();
     const guestName = document.getElementById("gb-name").value.trim();
+    const method = document.getElementById("gb-pay-method")?.value || "GCash / E-Wallet";
+    const referenceNo = document.getElementById("gb-ref")?.value.trim() || "";
 
     const calc = calculateBillBreakdown({
       grossSubtotal: roomSubtotal,
@@ -590,6 +625,9 @@ export function renderGuestPortal(container, state, helpers) {
       isPwdSenior: false,
       amountPaid: 0
     });
+
+    const depositPaid = Math.round(calc.totalBill * 0.3 * 100) / 100;
+    const receiptNo = "DEP-" + Math.floor(100000 + Math.random() * 900000);
 
     const createdBooking = await createRecord("bookings", {
       roomId: room.id,
@@ -607,8 +645,11 @@ export function renderGuestPortal(container, state, helpers) {
       nights,
       roomSubtotal,
       totalAmount: calc.totalBill,
-      amountPaid: 0,
-      paymentStatus: "pay_upon_checkin",
+      depositPaid,
+      amountPaid: depositPaid,
+      depositMethod: method,
+      depositReference: referenceNo,
+      paymentStatus: "deposit_paid",
       status: "reserved"
     });
 
@@ -617,10 +658,27 @@ export function renderGuestPortal(container, state, helpers) {
     }
     refreshAvailableRoomsForDates();
 
+    await createRecord("payments", {
+      receiptNo,
+      bookingId: createdBooking?.id || "",
+      roomNumber: room.roomNumber,
+      guestName,
+      paymentType: "30% Online Deposit",
+      subtotal: roomSubtotal,
+      tax: calc.tax,
+      totalPaid: depositPaid,
+      method,
+      referenceNo,
+      processedBy: guestName,
+      processedUsername: user.username,
+      processedRole: "Hotel Guest",
+      paidAt: nowIso
+    });
+
     await createRecord("audit_logs", {
-      action: "Reserved Room",
+      action: "Paid 30% Online Deposit",
       target: `Room ${room.roomNumber} (${guestName})`,
-      details: `${checkIn} → ${checkOut} (${nights}n) • Estimated ${fmtMoney(currency, calc.totalBill)} due upon check-in`,
+      details: `${receiptNo} • ${fmtMoney(currency, depositPaid)} (30% of ${fmtMoney(currency, calc.totalBill)}) via ${method}${referenceNo ? ` [Ref: ${referenceNo}]` : ""} • ${checkIn} → ${checkOut}`,
       actorName: guestName,
       actorUsername: user.username,
       actorRole: "Hotel Guest",
@@ -631,6 +689,6 @@ export function renderGuestPortal(container, state, helpers) {
       await updateRecord("rooms", room.id, { status: "reserved" });
     }
 
-    alert(`Reservation confirmed for Room ${room.roomNumber} (${checkIn} → ${checkOut}). Payment is collected upon check-in.`);
+    alert(`Reservation confirmed for Room ${room.roomNumber} with a 30% online deposit (${fmtMoney(currency, depositPaid)}) via ${method}.`);
   };
 }
