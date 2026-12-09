@@ -122,7 +122,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                     ${
                       isPwdSenior
                         ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                            PWD / Senior${selectedBooking.pwdSeniorId ? ` • ${selectedBooking.pwdSeniorId}` : ""}
+                            PWD / Senior Discount Applied
                           </span>`
                         : ""
                     }
@@ -317,7 +317,6 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         roomNumber: selectedBooking.roomNumber,
         guestName: selectedBooking.guestName,
         isPwdSenior,
-        pwdSeniorId: selectedBooking.pwdSeniorId || "",
         pwdSeniorDiscount,
         paymentType: downpaymentPaid > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
         subtotal,
