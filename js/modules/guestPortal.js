@@ -138,10 +138,139 @@ function buildRightPreviewCardHtml(room, currency) {
   `;
 }
 
-export function renderGuestPortal(container, state) {
-  const { user, rooms, bookings, folioItems, settings } = state;
+function fmtMoney(currency, val) {
+  return `${currency}${Number(val || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+
+export function showBookingReceiptModal(helpers, { booking, payment, folioItems = [], currency = "₱", taxRate = 12, hotelName = "Hotel MS" }) {
+  if (!helpers?.openModal || !booking) return;
+
+  const activeItems = folioItems.filter((f) => f.bookingId === booking.id && !f.voided);
+  const roomSubtotal =
+    activeItems.length > 0
+      ? activeItems.reduce((s, f) => s + Number(f.amount || 0), 0)
+      : Number(booking.roomSubtotal || 0);
+  const tax = roomSubtotal * (taxRate / 100);
+  const totalStay = Number(booking.totalAmount || roomSubtotal + tax);
+  const downpaymentReq = Number(booking.downpaymentRequired || Math.round(totalStay * 0.2 * 100) / 100);
+  const amountPaid = Number(booking.downpaymentPaid ?? payment?.totalPaid ?? 0);
+  const remainingBalance = Math.max(0, totalStay - amountPaid);
+  const receiptNo = payment?.receiptNo || booking.downpaymentReceiptNo || "OR-PENDING";
+  const paidDate = payment?.paidAt || booking.downpaymentPaidAt || new Date().toISOString();
+
+  helpers.openModal(`
+    <div id="printable-receipt" class="space-y-4">
+      <div class="flex items-start justify-between border-b border-slate-800 pb-3">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">${hotelName} • Official Receipt</p>
+          <h3 class="text-lg font-bold text-white mt-0.5">${receiptNo}</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Issued: ${new Date(paidDate).toLocaleString()}</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+          remainingBalance <= 0
+            ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+            : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+        }">
+          ${remainingBalance <= 0 ? "FULLY PAID" : "20% DOWNPAYMENT PAID"}
+        </span>
+      </div>
+
+      <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-xs space-y-1.5">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Guest Name:</span>
+          <strong class="text-white">${booking.guestName}</strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Contact:</span>
+          <span class="text-slate-200">${booking.guestPhone || "—"} ${booking.guestEmail ? `• ${booking.guestEmail}` : ""}</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Room:</span>
+          <strong class="text-white">Room ${booking.roomNumber}${booking.roomType ? ` (${booking.roomType})` : ""}</strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Stay Schedule:</span>
+          <span class="text-slate-200">${booking.checkIn} → ${booking.checkOut} (${booking.nights} night(s))</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Payment Method:</span>
+          <span class="text-slate-200">${payment?.method || booking.downpaymentMethod || "Online / E-Wallet"}${payment?.referenceNo || booking.downpaymentRef ? ` (Ref: ${payment?.referenceNo || booking.downpaymentRef})` : ""}</span>
+        </div>
+      </div>
+
+      <div class="p-4 rounded-xl bg-obsidian/70 border border-slate-800 text-xs space-y-2">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payment Breakdown</p>
+        ${
+          activeItems.length > 0
+            ? activeItems
+                .map(
+                  (i) => `
+                <div class="flex justify-between text-slate-300">
+                  <span>${i.description}</span>
+                  <span class="font-mono">${fmtMoney(currency, i.amount)}</span>
+                </div>`
+                )
+                .join("")
+            : `<div class="flex justify-between text-slate-300">
+                <span>Room Stay (${booking.nights} night(s))</span>
+                <span class="font-mono">${fmtMoney(currency, roomSubtotal)}</span>
+              </div>`
+        }
+        <div class="flex justify-between text-slate-400">
+          <span>VAT / Service Tax (${taxRate}%)</span>
+          <span class="font-mono">${fmtMoney(currency, tax)}</span>
+        </div>
+        <div class="flex justify-between font-semibold text-white pt-2 border-t border-slate-800">
+          <span>Total Stay Amount</span>
+          <span class="font-mono">${fmtMoney(currency, totalStay)}</span>
+        </div>
+        <div class="flex justify-between text-slate-400">
+          <span>Required Minimum Downpayment (20%)</span>
+          <span class="font-mono">${fmtMoney(currency, downpaymentReq)}</span>
+        </div>
+        <div class="flex justify-between font-bold text-emerald-400">
+          <span>Amount Paid Now</span>
+          <span class="font-mono">${fmtMoney(currency, amountPaid)}</span>
+        </div>
+        <div class="flex justify-between font-bold text-amber-300 pt-2 border-t border-slate-800">
+          <span>Remaining Balance Due at Check-In / Out</span>
+          <span class="font-mono">${fmtMoney(currency, remainingBalance)}</span>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-2.5">
+        ✓ Your 20% downpayment requirement is verified. Guest Room Service & Requests are now unlocked for this stay.
+      </p>
+
+      <div class="flex gap-2.5 pt-1">
+        <button type="button" id="print-booking-receipt"
+          class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs cursor-pointer">
+          Print Receipt
+        </button>
+        <button type="button" id="close-booking-receipt"
+          class="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">
+          Done
+        </button>
+      </div>
+    </div>
+  `);
+
+  document.getElementById("print-booking-receipt")?.addEventListener("click", () => {
+    window.print();
+  });
+  document.getElementById("close-booking-receipt")?.addEventListener("click", () => {
+    helpers.closeModal();
+  });
+}
+
+export function renderGuestPortal(container, state, helpers) {
+  const { user, rooms, bookings, folioItems, payments = [], settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
+  const hotelName = settings[0]?.hotelName || "Hotel MS";
 
   const activeBookedRoomIds = new Set(
     bookings
@@ -169,13 +298,13 @@ export function renderGuestPortal(container, state) {
       <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
         <div class="flex items-center justify-between mb-3">
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            Online Reservation
+            20% Downpayment Required
           </span>
           <span class="text-xs text-slate-400">${availableRooms.length} rooms available</span>
         </div>
 
         <h3 class="text-lg font-bold text-white">Reserve a Room</h3>
-        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and enter your contact details.</p>
+        <p class="text-xs text-slate-400 mt-0.5 mb-5">Select your preferred room tier and settle the fixed 20% downpayment to confirm.</p>
 
         <form id="guest-book-form" class="space-y-4">
           <div>
@@ -230,15 +359,66 @@ export function renderGuestPortal(container, state) {
             </div>
           </div>
 
+          <!-- 20% DOWNPAYMENT SUMMARY BOX -->
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs">
+            <div class="flex justify-between text-slate-400">
+              <span id="dp-nights-label">Room Rate (1 night)</span>
+              <span id="dp-subtotal" class="font-mono text-slate-200">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-400">
+              <span>VAT / Service Tax (${taxRate}%)</span>
+              <span id="dp-tax" class="font-mono text-slate-200">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between font-semibold text-white pt-1.5 border-t border-slate-800">
+              <span>Total Stay Amount</span>
+              <span id="dp-total" class="font-mono">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between font-bold text-sky-400 pt-1">
+              <span>Fixed 20% Downpayment Required</span>
+              <span id="dp-required" class="font-mono">${currency}0.00</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>Remaining Balance (80%)</span>
+              <span id="dp-balance" class="font-mono">${currency}0.00</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Payment Option</label>
+              <select id="gb-pay-option"
+                class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                <option value="downpayment">20% Downpayment (Fixed)</option>
+                <option value="full">100% Full Payment</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Payment Method</label>
+              <select id="gb-pay-method"
+                class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                <option value="GCash / E-Wallet">GCash / E-Wallet</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Credit / Debit Card">Credit / Debit Card</option>
+                <option value="Cash at Front Desk">Cash at Front Desk</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Payment Reference No.</label>
+            <input id="gb-pay-ref" type="text" required placeholder="e.g. GCASH-849201 or CASH"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+          </div>
+
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Special Requests (Optional)</label>
             <input id="gb-notes" type="text" placeholder="Extra pillows, late arrival, etc."
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
 
-          <button type="submit" ${availableRooms.length === 0 ? "disabled" : ""}
+          <button type="submit" id="gb-submit-btn" ${availableRooms.length === 0 ? "disabled" : ""}
             class="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
-            Confirm Room Reservation
+            Pay 20% Downpayment & Confirm
           </button>
         </form>
       </div>
@@ -251,27 +431,42 @@ export function renderGuestPortal(container, state) {
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
           <h3 class="text-lg font-bold text-white">My Reservations & Billing</h3>
-          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, contact details on file, and stay charges</p>
+          <p class="text-xs text-slate-400 mt-0.5 mb-5">Track your booking status, 20% downpayment receipt, and stay charges</p>
 
           ${
             myBookings.length === 0
               ? `<div class="py-10 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
                   <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
-                  <p class="text-xs text-slate-500 mt-1">Fill out the reservation form on the left to book your room.</p>
+                  <p class="text-xs text-slate-500 mt-1">Fill out the reservation form on the left and pay the 20% downpayment to book your room.</p>
                 </div>`
               : myBookings
                   .map((b) => {
                     const items = folioItems.filter((f) => f.bookingId === b.id && !f.voided);
-                    const sub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
+                    const sub =
+                      items.length > 0
+                        ? items.reduce((s, f) => s + Number(f.amount || 0), 0)
+                        : Number(b.roomSubtotal || 0);
                     const total = sub + sub * (taxRate / 100);
+                    const requiredDp = Number(b.downpaymentRequired || Math.round(total * 0.2 * 100) / 100);
+                    const paidAmount = Number(b.downpaymentPaid || 0);
+                    const balanceDue = Math.max(0, total - paidAmount);
+                    const hasMetDp = paidAmount >= requiredDp && requiredDp > 0;
+
                     return `
                       <div class="p-5 rounded-xl bg-obsidian/80 border border-slate-800 mb-4">
                         <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-800">
                           <div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                               <span class="text-base font-bold text-white">Room ${b.roomNumber}</span>
                               <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 capitalize">
                                 ${b.status.replace("_", " ")}
+                              </span>
+                              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                                hasMetDp
+                                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              }">
+                                ${hasMetDp ? "20% Downpayment Paid" : "Downpayment Pending"}
                               </span>
                             </div>
                             <p class="text-xs text-slate-300 mt-1.5">${b.guestName} • ${b.guestPhone || "No phone"} ${b.guestEmail ? `• ${b.guestEmail}` : ""}</p>
@@ -279,14 +474,17 @@ export function renderGuestPortal(container, state) {
                             ${b.notes ? `<p class="text-[11px] text-amber-300/90 mt-1">Note: ${b.notes}</p>` : ""}
                           </div>
                           <div class="text-right">
-                            <p class="text-[11px] text-slate-400">Estimated Total (incl. ${taxRate}% tax)</p>
-                            <p class="text-lg font-bold text-sky-400">${currency}${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                            <p class="text-[11px] text-slate-400">Total Stay (incl. ${taxRate}% tax)</p>
+                            <p class="text-lg font-bold text-sky-400">${fmtMoney(currency, total)}</p>
+                            <p class="text-[11px] text-emerald-400">Paid: ${fmtMoney(currency, paidAmount)}</p>
+                            <p class="text-[11px] text-amber-300">Balance Due: ${fmtMoney(currency, balanceDue)}</p>
                           </div>
                         </div>
+
                         <div class="mt-3 space-y-1.5">
                           ${
                             items.length === 0
-                              ? `<p class="text-xs text-slate-500">Room charges will appear once Front Desk checks you in.</p>`
+                              ? `<p class="text-xs text-slate-500">Room base charges (${fmtMoney(currency, sub)} + ${taxRate}% tax) recorded on reservation.</p>`
                               : items
                                   .map(
                                     (i) => `
@@ -298,6 +496,26 @@ export function renderGuestPortal(container, state) {
                                   )
                                   .join("")
                           }
+                        </div>
+
+                        <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-[11px] text-slate-400">
+                            Receipt: <strong class="font-mono text-sky-300">${b.downpaymentReceiptNo || "—"}</strong>
+                          </span>
+                          <div class="flex items-center gap-2">
+                            <button type="button" data-view-receipt="${b.id}"
+                              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer">
+                              View Receipt
+                            </button>
+                            ${
+                              hasMetDp && helpers?.navigateTo
+                                ? `<button type="button" data-open-requests="${b.id}"
+                                    class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-semibold text-sky-300 cursor-pointer">
+                                    Make Guest Request →
+                                  </button>`
+                                : ""
+                            }
+                          </div>
                         </div>
                       </div>
                     `;
@@ -312,14 +530,83 @@ export function renderGuestPortal(container, state) {
   const roomSelect = document.getElementById("gb-room");
   const descPreview = document.getElementById("selected-room-desc");
   const rightPreview = document.getElementById("right-room-preview");
+  const inInput = document.getElementById("gb-in");
+  const outInput = document.getElementById("gb-out");
+  const payOptionSelect = document.getElementById("gb-pay-option");
+  const submitBtn = document.getElementById("gb-submit-btn");
+
+  function updateDownpaymentSummary() {
+    const selected = availableRooms.find((r) => r.id === roomSelect?.value);
+    if (!selected) return;
+
+    const nights = Math.max(
+      1,
+      Math.round((new Date(outInput.value) - new Date(inInput.value)) / 86400000) || 1
+    );
+    const subtotal = Number(selected.rate || 0) * nights;
+    const tax = subtotal * (taxRate / 100);
+    const total = subtotal + tax;
+    const requiredDp = Math.round(total * 0.2 * 100) / 100;
+    const payNow = payOptionSelect?.value === "full" ? total : requiredDp;
+    const balance = Math.max(0, total - payNow);
+
+    const nightsLabel = document.getElementById("dp-nights-label");
+    const subEl = document.getElementById("dp-subtotal");
+    const taxEl = document.getElementById("dp-tax");
+    const totalEl = document.getElementById("dp-total");
+    const reqEl = document.getElementById("dp-required");
+    const balEl = document.getElementById("dp-balance");
+
+    if (nightsLabel) nightsLabel.textContent = `Room Rate (${nights} night(s))`;
+    if (subEl) subEl.textContent = fmtMoney(currency, subtotal);
+    if (taxEl) taxEl.textContent = fmtMoney(currency, tax);
+    if (totalEl) totalEl.textContent = fmtMoney(currency, total);
+    if (reqEl) reqEl.textContent = fmtMoney(currency, requiredDp);
+    if (balEl) balEl.textContent = fmtMoney(currency, balance);
+    if (submitBtn) {
+      submitBtn.textContent =
+        payOptionSelect?.value === "full"
+          ? `Pay Full ${fmtMoney(currency, total)} & Confirm`
+          : `Pay 20% Downpayment (${fmtMoney(currency, requiredDp)}) & Confirm`;
+    }
+  }
 
   if (roomSelect) {
     roomSelect.onchange = () => {
       const selected = availableRooms.find((r) => r.id === roomSelect.value);
       if (descPreview) descPreview.textContent = selected?.description || "";
       if (rightPreview) rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency);
+      updateDownpaymentSummary();
     };
   }
+  if (inInput) inInput.onchange = updateDownpaymentSummary;
+  if (outInput) outInput.onchange = updateDownpaymentSummary;
+  if (payOptionSelect) payOptionSelect.onchange = updateDownpaymentSummary;
+  updateDownpaymentSummary();
+
+  container.querySelectorAll("[data-view-receipt]").forEach((btn) => {
+    btn.onclick = () => {
+      const targetBooking = myBookings.find((b) => b.id === btn.dataset.viewReceipt);
+      if (!targetBooking) return;
+      const relatedPayment =
+        payments.find((p) => p.receiptNo === targetBooking.downpaymentReceiptNo) ||
+        payments.find((p) => p.bookingId === targetBooking.id);
+      showBookingReceiptModal(helpers, {
+        booking: targetBooking,
+        payment: relatedPayment,
+        folioItems,
+        currency,
+        taxRate,
+        hotelName
+      });
+    };
+  });
+
+  container.querySelectorAll("[data-open-requests]").forEach((btn) => {
+    btn.onclick = () => {
+      helpers.navigateTo("request", { bookingId: btn.dataset.openRequests });
+    };
+  });
 
   document.getElementById("guest-book-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -338,11 +625,25 @@ export function renderGuestPortal(container, state) {
     const checkIn = document.getElementById("gb-in").value;
     const checkOut = document.getElementById("gb-out").value;
     const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000));
+    const roomSubtotal = Number(room.rate || 0) * nights;
+    const tax = roomSubtotal * (taxRate / 100);
+    const totalAmount = roomSubtotal + tax;
+    const downpaymentRequired = Math.round(totalAmount * 0.2 * 100) / 100;
 
-    await createRecord("bookings", {
+    const payOption = document.getElementById("gb-pay-option").value;
+    const method = document.getElementById("gb-pay-method").value;
+    const referenceNo = document.getElementById("gb-pay-ref").value.trim();
+    const amountPaidNow = payOption === "full" ? totalAmount : downpaymentRequired;
+    const receiptNo = "OR-" + Math.floor(100000 + Math.random() * 900000);
+    const nowIso = new Date().toISOString();
+
+    const guestName = document.getElementById("gb-name").value.trim();
+
+    const createdBooking = await createRecord("bookings", {
       roomId: room.id,
       roomNumber: room.roomNumber,
-      guestName: document.getElementById("gb-name").value.trim(),
+      roomType: room.subTier || room.type,
+      guestName,
       guestUsername: user.username,
       guestPhone: document.getElementById("gb-phone").value.trim(),
       guestEmail: document.getElementById("gb-email").value.trim(),
@@ -350,11 +651,53 @@ export function renderGuestPortal(container, state) {
       checkIn,
       checkOut,
       nights,
+      roomSubtotal,
+      totalAmount,
+      downpaymentRequired,
+      downpaymentPaid: amountPaidNow,
+      downpaymentReceiptNo: receiptNo,
+      downpaymentMethod: method,
+      downpaymentRef: referenceNo,
+      downpaymentPaidAt: nowIso,
       status: "reserved"
+    });
+
+    const createdPayment = await createRecord("payments", {
+      receiptNo,
+      bookingId: createdBooking.id,
+      roomNumber: room.roomNumber,
+      guestName,
+      paymentType: payOption === "full" ? "Full Booking Payment" : "20% Downpayment",
+      subtotal: payOption === "full" ? roomSubtotal : Math.round((amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
+      tax: payOption === "full" ? tax : Math.round((amountPaidNow - amountPaidNow / (1 + taxRate / 100)) * 100) / 100,
+      totalPaid: amountPaidNow,
+      method,
+      referenceNo,
+      processedBy: guestName,
+      processedUsername: user.username,
+      processedRole: "Hotel Guest",
+      paidAt: nowIso
+    });
+
+    await createRecord("audit_logs", {
+      action: payOption === "full" ? "Paid Full Reservation" : "Paid 20% Downpayment",
+      target: `Room ${room.roomNumber} (${guestName})`,
+      details: `${receiptNo} • ${fmtMoney(currency, amountPaidNow)} via ${method} (Ref: ${referenceNo})`,
+      actorName: guestName,
+      actorUsername: user.username,
+      actorRole: "Hotel Guest",
+      createdAt: nowIso
     });
 
     await updateRecord("rooms", room.id, { status: "reserved" });
 
-    alert(`Reservation confirmed for Room ${room.roomNumber} (${room.subTier || room.type})! Front Desk will process your check-in.`);
+    showBookingReceiptModal(helpers, {
+      booking: createdBooking,
+      payment: createdPayment,
+      folioItems: [],
+      currency,
+      taxRate,
+      hotelName
+    });
   };
 }
