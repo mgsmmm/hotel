@@ -4,13 +4,15 @@ let activeTypeFilter = "ALL";
 let activeStatusFilter = "ALL";
 let searchRoomQuery = "";
 
-const TIER_OPTIONS = [
+const FALLBACK_TIERS = [
   "Standard Room",
   "Superior Room",
   "Deluxe Room",
   "Executive / Club Room",
   "Family Room",
   "Junior Suite / Studio",
+  "One-Bedroom Suite",
+  "Executive Suite",
   "Suite"
 ];
 
@@ -98,6 +100,8 @@ export function renderRoomGrid(container, state, helpers) {
     "Executive / Club Room": "bg-blue-500/15 text-blue-300 border-blue-500/30",
     "Family Room": "bg-teal-500/15 text-teal-300 border-teal-500/30",
     "Junior Suite / Studio": "bg-purple-500/15 text-purple-300 border-purple-500/30",
+    "One-Bedroom Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40",
+    "Executive Suite": "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40",
     "Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40"
   };
 
@@ -154,18 +158,39 @@ export function renderRoomGrid(container, state, helpers) {
         : true
     );
 
+  const categoryKeys = [
+    "Standard Room",
+    "Superior Room",
+    "Deluxe Room",
+    "Executive / Club Room",
+    "Family Room",
+    "Junior Suite / Studio",
+    "Suite"
+  ];
+
   const types = [
     { key: "ALL", label: `All (${enrichedRooms.length})` },
-    ...TIER_OPTIONS.map((k) => ({
+    ...categoryKeys.map((k) => ({
       key: k,
       label: `${k.replace(" Room", "")} (${enrichedRooms.filter((r) => r.type === k).length})`
     }))
   ];
 
+  // Dynamically build the tier list from actual rooms + saved roomPreviews
+  const roomDerivedTiers = Array.from(
+    new Set([
+      ...rooms.map((r) => getTierKey(r)).filter(Boolean),
+      ...roomPreviews
+        .map((p) => String(p.tier || p.subTier || p.type || "").trim())
+        .filter(Boolean)
+    ])
+  );
+  const allTiers = roomDerivedTiers.length > 0 ? roomDerivedTiers : FALLBACK_TIERS;
+
   const defaultTierForModal =
-    activeTypeFilter !== "ALL"
+    activeTypeFilter !== "ALL" && allTiers.includes(activeTypeFilter)
       ? activeTypeFilter
-      : filteredRooms[0]?.tierName || "Standard Room";
+      : filteredRooms[0]?.tierName || allTiers[0] || "Standard Room";
 
   container.innerHTML = `
     <div class="h-full flex flex-col min-h-0">
@@ -270,7 +295,7 @@ export function renderRoomGrid(container, state, helpers) {
                             <div class="flex items-start justify-between gap-2">
                               <div>
                                 <span class="text-base font-bold text-white">Room ${room.roomNumber}</span>
-                                <span class="block mt-1 w-fit text-[10px] font-semibold px-2 py-0.5 rounded border ${typeBadge[room.type] || typeBadge["Standard Room"]}">
+                                <span class="block mt-1 w-fit text-[10px] font-semibold px-2 py-0.5 rounded border ${typeBadge[tierLabel] || typeBadge[room.type] || typeBadge["Standard Room"]}">
                                   ${escapeAttr(tierLabel)}
                                 </span>
                               </div>
@@ -499,15 +524,7 @@ export function renderRoomGrid(container, state, helpers) {
 
   container.querySelectorAll("[data-edit-tier-preview]").forEach((btn) => {
     btn.onclick = () => {
-      const initialTier = btn.dataset.editTierPreview || "Standard Room";
-      const allTiers = Array.from(
-        new Set([
-          ...TIER_OPTIONS,
-          ...rooms.map((r) => getTierKey(r)).filter(Boolean),
-          ...roomPreviews.map((p) => String(p.tier || p.subTier || p.type || "").trim()).filter(Boolean)
-        ])
-      );
-
+      const initialTier = btn.dataset.editTierPreview || allTiers[0] || "Standard Room";
       let selectedTier = allTiers.includes(initialTier) ? initialTier : allTiers[0] || "Standard Room";
       let selectedImage = "";
 
@@ -537,7 +554,7 @@ export function renderRoomGrid(container, state, helpers) {
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
               <h3 class="text-base font-bold text-white">Edit Tier Preview</h3>
-              <p class="text-xs text-slate-400">Applies to all rooms in the selected tier on the Guest Portal</p>
+              <p class="text-xs text-slate-400">Applies to all rooms in the selected tier (${allTiers.length} tiers available)</p>
             </div>
             <button type="button" id="close-tier-prev-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
