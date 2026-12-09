@@ -452,6 +452,16 @@ export function renderGuestPortal(container, state, helpers) {
                             )
                             .join("")}
                         </div>
+
+                        <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+                          <p class="text-[11px] text-slate-400">
+                            ${
+                              b.status === "reserved"
+                                ? "Note: Need to adjust your check-in/check-out dates or room? Contact the front desk before check-in."
+                                : "Note: For stay extensions or date adjustments, please contact the front desk."
+                            }
+                          </p>
+                        </div>
                       </div>
                     `;
                   })
