@@ -1,5 +1,5 @@
 import { createRecord, updateRecord } from "../services/db.js";
-import { showBookingReceiptModal } from "./guestPortal.js";
+import { showBookingReceiptModal, calculateBillBreakdown } from "./guestPortal.js";
 
 const REQUEST_PRESETS = [
   { label: "Extra Towels & Pillows (Complimentary)", category: "Housekeeping", amount: 0 },
@@ -35,7 +35,6 @@ export function renderRequests(container, state, helpers, params = {}) {
   const isStaff = ["admin", "front_desk", "housekeeping"].includes(user.role);
 
   if (!isStaff) {
-    // GUEST VIEW — Gate behind fixed 20% downpayment rule
     const myBookings = bookings.filter(
       (b) =>
         b.status !== "checked_out" &&
@@ -45,7 +44,9 @@ export function renderRequests(container, state, helpers, params = {}) {
 
     const eligibleBookings = myBookings.filter((b) => {
       const sub = Number(b.roomSubtotal || 0);
-      const total = Number(b.totalAmount || sub + sub * (taxRate / 100));
+      const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
+      const calc = calculateBillBreakdown({ grossSubtotal: sub, taxRate, isPwdSenior, amountPaid: 0 });
+      const total = Number(b.totalAmount || calc.totalBill);
       const requiredDp = Number(b.downpaymentRequired || Math.round(total * 0.2 * 100) / 100);
       const paid = Number(b.downpaymentPaid || 0);
       return requiredDp > 0 && paid >= requiredDp;
@@ -54,7 +55,11 @@ export function renderRequests(container, state, helpers, params = {}) {
     if (myBookings.length === 0 || eligibleBookings.length === 0) {
       const unpaidBooking = myBookings[0] || null;
       const sub = Number(unpaidBooking?.roomSubtotal || 0);
-      const total = Number(unpaidBooking?.totalAmount || sub + sub * (taxRate / 100));
+      const isPwdSenior = Boolean(
+        unpaidBooking?.isPwdSenior || Number(unpaidBooking?.pwdSeniorDiscount || 0) > 0
+      );
+      const calc = calculateBillBreakdown({ grossSubtotal: sub, taxRate, isPwdSenior, amountPaid: 0 });
+      const total = Number(unpaidBooking?.totalAmount || calc.totalBill);
       const requiredDp = Number(
         unpaidBooking?.downpaymentRequired || Math.round(total * 0.2 * 100) / 100
       );
@@ -110,14 +115,25 @@ export function renderRequests(container, state, helpers, params = {}) {
         ? fallbackRoomSub
         : 0;
     const addOnSub = bItems.reduce((s, f) => s + Number(f.amount || 0), 0);
-    const bSub = roomSub + addOnSub;
-    const bTotal = Math.round((bSub + bSub * (taxRate / 100)) * 100) / 100;
-    const bPaid = Math.round(Number(selectedBooking.downpaymentPaid || 0) * 100) / 100;
-    const bBalance = Math.max(0, Math.round((bTotal - bPaid) * 100) / 100);
+    const grossSub = roomSub + addOnSub;
+    const isPwdSenior = Boolean(
+      selectedBooking.isPwdSenior || Number(selectedBooking.pwdSeniorDiscount || 0) > 0
+    );
+
+    const {
+      pwdSeniorDiscount,
+      totalBill: bTotal,
+      paidNow: bPaid,
+      balanceAfterDownpayment: bBalance
+    } = calculateBillBreakdown({
+      grossSubtotal: grossSub,
+      taxRate,
+      isPwdSenior,
+      amountPaid: selectedBooking.downpaymentPaid || 0
+    });
 
     container.innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left: New Guest Request Form -->
         <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
           <div class="flex items-center justify-between mb-3">
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
@@ -174,13 +190,13 @@ export function renderRequests(container, state, helpers, params = {}) {
           </form>
         </div>
 
-        <!-- Right: Receipt Summary & Request Tracker -->
         <div class="lg:col-span-7 space-y-5">
           <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Current Stay Balance Summary</p>
               <h4 class="text-base font-bold text-white mt-0.5">Room ${selectedBooking.roomNumber} • Receipt ${selectedBooking.downpaymentReceiptNo || "—"}</h4>
               <p class="text-xs text-slate-400 mt-0.5">
+                ${isPwdSenior ? `PWD/Senior Disc: <strong class="text-violet-300">-${fmtMoney(currency, pwdSeniorDiscount)}</strong> • ` : ""}
                 100% Bill: <strong class="text-white">${fmtMoney(currency, bTotal)}</strong> •
                 Paid: <strong class="text-emerald-400">-${fmtMoney(currency, bPaid)}</strong> •
                 Balance (100% - 20%): <strong class="text-amber-300">${fmtMoney(currency, bBalance)}</strong>
@@ -310,7 +326,6 @@ export function renderRequests(container, state, helpers, params = {}) {
     return;
   }
 
-  // STAFF VIEW (Admin, Front Desk, Housekeeping)
   const sortedRequests = [...guestRequests].sort((a, b) =>
     String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
   );
@@ -419,7 +434,6 @@ export function renderRequests(container, state, helpers, params = {}) {
         billedToFolio: Number(req.amount || 0) > 0
       });
 
-      // If the guest request had a paid add-on and hasn't been posted yet, add to folio_items
       if (Number(req.amount || 0) > 0 && !req.billedToFolio && req.bookingId) {
         await createRecord("folio_items", {
           bookingId: req.bookingId,
