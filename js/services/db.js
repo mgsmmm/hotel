@@ -198,6 +198,7 @@ const DEFAULT_DATA = {
   bookings: [],
   folio_items: [],
   payments: [],
+  audit_logs: [],
   staff_users: [
     { id: "u1", name: "Mark Admin", username: "mark123admin", password: "mercado0919", role: "admin" },
     { id: "u2", name: "Mark Staff", username: "mark123staff", password: "mercado0919", role: "front_desk" },
@@ -205,7 +206,7 @@ const DEFAULT_DATA = {
     { id: "u4", name: "Maria Santos", username: "mark123housekeeping", password: "mercado0919", role: "housekeeping" }
   ],
   settings: [
-    { id: "general", taxRate: 12, currency: "₱", hotelName: "GrandStay Hotel" }
+    { id: "general", taxRate: 12, currency: "₱", hotelName: "Hotel MS" }
   ]
 };
 
@@ -397,4 +398,55 @@ export async function deleteRecord(col, id) {
   const items = readLocal(col);
   const filtered = items.filter((item) => item.id !== id);
   writeLocal(col, filtered, true);
+}
+
+export async function clearCollection(col) {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, col));
+      if (!snap.empty) {
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+      }
+    } catch (err) {
+      console.warn(`Firestore clearCollection fallback on ${col}:`, err);
+    }
+  }
+  writeLocal(col, [], true);
+}
+
+export async function resetAllRooms() {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, "rooms"));
+      if (!snap.empty) {
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = writeBatch(db);
+          snap.docs.slice(i, i + 400).forEach((d) =>
+            batch.update(d.ref, {
+              status: "available",
+              rush: false,
+              assignedTo: "",
+              updatedBy: ""
+            })
+          );
+          await batch.commit();
+        }
+      }
+    } catch (err) {
+      console.warn("Firestore resetAllRooms fallback:", err);
+    }
+  }
+
+  const localRooms = readLocal("rooms").map((r) => ({
+    ...r,
+    status: "available",
+    rush: false,
+    assignedTo: "",
+    updatedBy: ""
+  }));
+  writeLocal("rooms", localRooms, true);
 }
