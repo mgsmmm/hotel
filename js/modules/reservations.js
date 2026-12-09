@@ -21,6 +21,11 @@ function parseDateMs(dateStr) {
   return new Date(`${String(dateStr).trim()}T00:00:00`).getTime();
 }
 
+function isRoomAvailableExcludingBooking(room, bookings, checkIn, checkOut, excludeBookingId) {
+  const filteredBookings = bookings.filter((b) => b.id !== excludeBookingId);
+  return isRoomAvailableForDates(room, filteredBookings, checkIn, checkOut);
+}
+
 export function renderReservations(container, state, helpers) {
   const { user, rooms, bookings, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -138,6 +143,7 @@ export function renderReservations(container, state, helpers) {
                             : Number(room?.rate || 0) * nights;
                         const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
                         const paidSoFar = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+                        const canAdjustUnpaid = b.status === "reserved" && paidSoFar <= 0;
 
                         const calc = calculateBillBreakdown({
                           grossSubtotal: roomSub,
@@ -174,7 +180,12 @@ export function renderReservations(container, state, helpers) {
                               ${b.status.replace("_", " ")}
                             </span>
                           </td>
-                          <td class="py-3 text-right space-x-1">
+                          <td class="py-3 text-right space-x-1 whitespace-nowrap">
+                            ${
+                              canAdjustUnpaid
+                                ? `<button data-adjust-b="${b.id}" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 cursor-pointer">Adjust</button>`
+                                : ""
+                            }
                             ${
                               b.status === "reserved"
                                 ? `<button data-checkin-b="${b.id}" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-pointer">Check In & Pay</button>`
@@ -343,6 +354,255 @@ export function renderReservations(container, state, helpers) {
       await updateRecord("rooms", room.id, { status: "reserved" });
     }
   };
+
+  // ADJUST UNPAID RESERVED BOOKING MODAL
+  container.querySelectorAll("[data-adjust-b]").forEach((btn) => {
+    btn.onclick = () => {
+      const b = bookings.find((x) => x.id === btn.dataset.adjustB);
+      if (!b) return;
+
+      const paidSoFar = Math.round(Number(b.amountPaid || b.downpaymentPaid || 0) * 100) / 100;
+      if (b.status !== "reserved" || paidSoFar > 0) {
+        alert("Only unpaid reserved bookings can be adjusted here.");
+        return;
+      }
+
+      const oldRoom = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
+      const initialDiscount = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
+
+      const candidateRooms = [...rooms]
+        .filter((r) => isRoomAvailableExcludingBooking(r, bookings, b.checkIn, b.checkOut, b.id) || r.id === oldRoom?.id)
+        .sort((a, c) => a.roomNumber.localeCompare(c.roomNumber));
+
+      helpers.openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Adjust Unpaid Reservation</h3>
+              <p class="text-xs text-slate-400">
+                ${b.guestName} • Room ${b.roomNumber} (${b.checkIn} → ${b.checkOut})
+              </p>
+            </div>
+            <button type="button" id="close-adj-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
+
+          <form id="adjust-res-form" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-sky-400 font-medium mb-1">Check-In Date</label>
+                <input id="adj-in" type="date" value="${b.checkIn}" required
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-sky-400 font-medium mb-1">Check-Out Date</label>
+                <input id="adj-out" type="date" value="${b.checkOut}" required
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Assigned Room</label>
+              <select id="adj-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+                ${candidateRooms
+                  .map(
+                    (r) =>
+                      `<option value="${r.id}" ${r.id === oldRoom?.id ? "selected" : ""}>Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
+                  )
+                  .join("")}
+              </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Guest Full Name</label>
+                <input id="adj-guest" type="text" required value="${b.guestName || ""}"
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Contact Number</label>
+                <input id="adj-phone" type="text" required value="${b.guestPhone || ""}"
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              </div>
+            </div>
+
+            <label class="flex items-center justify-between p-3 rounded-xl bg-obsidian border border-slate-800 cursor-pointer">
+              <div>
+                <p class="text-xs font-semibold text-white">PWD / Senior Citizen Discount</p>
+                <p class="text-[11px] text-slate-400">20% discount + VAT exemption (0%)</p>
+              </div>
+              <input id="adj-pwd-senior" type="checkbox" ${initialDiscount ? "checked" : ""}
+                class="h-4 w-4 rounded border-slate-600 bg-obsidian text-violet-500" />
+            </label>
+
+            <div id="adj-calc-box" class="p-3.5 rounded-xl bg-obsidian border border-slate-800 space-y-1.5 text-xs"></div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" id="cancel-adj-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">Cancel</button>
+              <button type="submit" id="save-adj-btn" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold cursor-pointer">
+                Save Adjustment
+              </button>
+            </div>
+          </form>
+        </div>
+      `);
+
+      const adjIn = document.getElementById("adj-in");
+      const adjOut = document.getElementById("adj-out");
+      const adjRoom = document.getElementById("adj-room");
+      const adjPwd = document.getElementById("adj-pwd-senior");
+      const adjBox = document.getElementById("adj-calc-box");
+      const saveAdjBtn = document.getElementById("save-adj-btn");
+
+      function refreshAdjustRoomsAndCalc() {
+        if (adjIn?.value && adjOut?.value && adjOut.value <= adjIn.value) {
+          const startMs = parseDateMs(adjIn.value);
+          if (Number.isFinite(startMs)) {
+            const nextDay = new Date(startMs + 86400000);
+            const yyyy = nextDay.getFullYear();
+            const mm = String(nextDay.getMonth() + 1).padStart(2, "0");
+            const dd = String(nextDay.getDate()).padStart(2, "0");
+            adjOut.value = `${yyyy}-${mm}-${dd}`;
+          }
+        }
+
+        const prevId = adjRoom?.value;
+        const availableForNewDates = [...rooms]
+          .filter((r) => isRoomAvailableExcludingBooking(r, bookings, adjIn?.value, adjOut?.value, b.id))
+          .sort((a, c) => a.roomNumber.localeCompare(c.roomNumber));
+
+        if (adjRoom) {
+          if (availableForNewDates.length === 0) {
+            adjRoom.innerHTML = `<option value="">No rooms available for selected dates</option>`;
+          } else {
+            adjRoom.innerHTML = availableForNewDates
+              .map(
+                (r) =>
+                  `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${fmtMoney(currency, r.rate)}/night)</option>`
+              )
+              .join("");
+            if (availableForNewDates.some((r) => r.id === prevId)) {
+              adjRoom.value = prevId;
+            }
+          }
+        }
+
+        const chosenRoom = availableForNewDates.find((r) => r.id === adjRoom?.value) || availableForNewDates[0] || null;
+        if (saveAdjBtn) saveAdjBtn.disabled = !chosenRoom;
+
+        const newNights = computeStayNights(adjIn?.value, adjOut?.value);
+        const newSubtotal = chosenRoom ? Math.round(Number(chosenRoom.rate || 0) * newNights * 100) / 100 : 0;
+        const isPwd = Boolean(adjPwd?.checked);
+
+        const calc = calculateBillBreakdown({
+          grossSubtotal: newSubtotal,
+          taxRate,
+          isPwdSenior: isPwd,
+          amountPaid: 0
+        });
+
+        if (adjBox) {
+          adjBox.innerHTML = `
+            <div class="flex justify-between text-slate-400">
+              <span>Adjusted Stay (${newNights} night(s) @ ${fmtMoney(currency, chosenRoom?.rate || 0)})</span>
+              <span class="font-mono text-slate-200">${fmtMoney(currency, newSubtotal)}</span>
+            </div>
+            ${
+              isPwd
+                ? `<div class="flex justify-between text-violet-300">
+                    <span>PWD / Senior Discount (20%)</span>
+                    <span class="font-mono">-${fmtMoney(currency, calc.pwdSeniorDiscount)}</span>
+                  </div>`
+                : ""
+            }
+            <div class="flex justify-between text-slate-400">
+              <span>VAT / Service Tax (${calc.effectiveTaxRate}%)</span>
+              <span class="font-mono text-slate-200">${fmtMoney(currency, calc.tax)}</span>
+            </div>
+            <div class="flex justify-between font-bold text-emerald-400 pt-1.5 border-t border-slate-800">
+              <span>New Total Due at Check-In</span>
+              <span class="font-mono">${fmtMoney(currency, calc.totalBill)}</span>
+            </div>
+          `;
+        }
+      }
+
+      refreshAdjustRoomsAndCalc();
+      if (adjIn) adjIn.onchange = refreshAdjustRoomsAndCalc;
+      if (adjOut) adjOut.onchange = refreshAdjustRoomsAndCalc;
+      if (adjRoom) adjRoom.onchange = refreshAdjustRoomsAndCalc;
+      if (adjPwd) adjPwd.onchange = refreshAdjustRoomsAndCalc;
+
+      document.getElementById("close-adj-modal").onclick = () => helpers.closeModal();
+      document.getElementById("cancel-adj-modal").onclick = () => helpers.closeModal();
+
+      document.getElementById("adjust-res-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const newCheckIn = adjIn.value;
+        const newCheckOut = adjOut.value;
+        const chosenRoom = rooms.find((r) => r.id === adjRoom.value);
+        if (!chosenRoom) return;
+
+        if (!isRoomAvailableExcludingBooking(chosenRoom, bookings, newCheckIn, newCheckOut, b.id)) {
+          alert(`Room ${chosenRoom.roomNumber} is not available for ${newCheckIn} → ${newCheckOut}.`);
+          refreshAdjustRoomsAndCalc();
+          return;
+        }
+
+        const newNights = computeStayNights(newCheckIn, newCheckOut);
+        const newSubtotal = Math.round(Number(chosenRoom.rate || 0) * newNights * 100) / 100;
+        const isPwd = Boolean(adjPwd?.checked);
+        const guestName = document.getElementById("adj-guest").value.trim();
+        const guestPhone = document.getElementById("adj-phone").value.trim();
+        const nowIso = new Date().toISOString();
+
+        const calc = calculateBillBreakdown({
+          grossSubtotal: newSubtotal,
+          taxRate,
+          isPwdSenior: isPwd,
+          amountPaid: 0
+        });
+
+        await updateRecord("bookings", b.id, {
+          roomId: chosenRoom.id,
+          roomNumber: chosenRoom.roomNumber,
+          roomType: chosenRoom.subTier || chosenRoom.type,
+          guestName,
+          guestPhone,
+          checkIn: newCheckIn,
+          checkOut: newCheckOut,
+          nights: newNights,
+          roomSubtotal: newSubtotal,
+          isPwdSenior: isPwd,
+          pwdSeniorDiscount: calc.pwdSeniorDiscount,
+          totalAmount: calc.totalBill,
+          amountPaid: 0,
+          paymentStatus: "pay_upon_checkin",
+          updatedAt: nowIso
+        });
+
+        if (oldRoom && oldRoom.id !== chosenRoom.id) {
+          await updateRecord("rooms", oldRoom.id, { status: "available", rush: false });
+          if (newCheckIn <= today && chosenRoom.status === "available") {
+            await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
+          }
+        } else if (chosenRoom.status === "available" && newCheckIn <= today) {
+          await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
+        }
+
+        await createRecord("audit_logs", {
+          action: "Adjusted Unpaid Reservation",
+          target: `Room ${chosenRoom.roomNumber} (${guestName})`,
+          details: `${b.checkIn} → ${b.checkOut} changed to ${newCheckIn} → ${newCheckOut} (${newNights}n) • Due at Check-In: ${fmtMoney(currency, calc.totalBill)}`,
+          actorName: user.name,
+          actorUsername: user.username,
+          actorRole: user.role,
+          createdAt: nowIso
+        });
+
+        helpers.closeModal();
+      };
+    };
+  });
 
   container.querySelectorAll("[data-checkin-b]").forEach((btn) => {
     btn.onclick = () => {
