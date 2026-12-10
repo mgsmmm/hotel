@@ -1,3 +1,4 @@
+
 import { createRecord, updateRecord } from "../services/db.js";
 
 const DUMMY_PAYMENT_ACCOUNTS = {
@@ -55,7 +56,7 @@ function getRoomPreview(room, roomPreviews = []) {
   }
 
   const tierRec = getTierPreviewRecord(room, roomPreviews) || {};
-  const rawAmenities = tierRec.amenities ?? [];
+  const rawAmenities = tierRec.amenities ?? room.customAmenities ?? [];
   const amenities = Array.isArray(rawAmenities)
     ? rawAmenities.map((s) => String(s).trim()).filter(Boolean)
     : typeof rawAmenities === "string" && rawAmenities.trim()
@@ -63,10 +64,12 @@ function getRoomPreview(room, roomPreviews = []) {
     : [];
 
   return {
-    image: String(tierRec.imageUrl || tierRec.image || tierRec.photoUrl || "").trim(),
-    badge: String(tierRec.badge || "").trim(),
-    specs: String(tierRec.specs || "").trim(),
-    description: String(tierRec.description || "").trim(),
+    image: String(
+      tierRec.imageUrl || tierRec.image || tierRec.photoUrl || room.imageUrl || room.image || ""
+    ).trim(),
+    badge: String(tierRec.badge ?? room.customBadge ?? "").trim(),
+    specs: String(tierRec.specs ?? room.customSpecs ?? "").trim(),
+    description: String(tierRec.description ?? room.description ?? "").trim(),
     amenities
   };
 }
