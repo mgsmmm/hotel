@@ -72,7 +72,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <div class="lg:col-span-5 space-y-5">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-          <h3 class="text-base font-bold text-white mb-1">Active Guest Folio</h3>
+          <h3 class="text-base font-bold text-white mb-1">Active Guest Billing</h3>
           <p class="text-xs text-slate-400 mb-3">Select an occupied room to post charges or settle bill</p>
           <select id="folio-booking-select" class="w-full px-3 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
             ${
