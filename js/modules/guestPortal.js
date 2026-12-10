@@ -1,4 +1,3 @@
-
 import { createRecord, updateRecord } from "../services/db.js";
 
 const DUMMY_PAYMENT_ACCOUNTS = {
@@ -29,14 +28,33 @@ function getTierSlug(tierName) {
     .replace(/^_|_$/g, "");
 }
 
-function getTierPreviewRecord(room, roomPreviews = []) {
-  if (!room || !Array.isArray(roomPreviews)) return null;
+function getTierPreviewRecord(room, state = {}) {
+  if (!room) return null;
+  const { roomPreviews = [], auditLogs = [] } = state;
   const tierName = String(room.subTier || room.type || "").trim();
   const target = tierName.toLowerCase();
   const targetSlug = getTierSlug(tierName);
 
+  // 1. Latest saved tier preview from auditLogs (live-synced from Firebase)
+  const latestAudit = [...(Array.isArray(auditLogs) ? auditLogs : [])]
+    .filter(
+      (a) =>
+        a.action === "Updated Tier Preview" &&
+        a.previewData &&
+        String(a.previewData.tier || a.target || "")
+          .trim()
+          .toLowerCase()
+          .startsWith(target)
+    )
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+
+  if (latestAudit?.previewData) {
+    return latestAudit.previewData;
+  }
+
+  // 2. Check roomPreviews collection if present
   return (
-    roomPreviews.find(
+    (Array.isArray(roomPreviews) ? roomPreviews : []).find(
       (p) =>
         (targetSlug && String(p.id || "").toLowerCase() === targetSlug) ||
         (target && String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target)
@@ -44,7 +62,7 @@ function getTierPreviewRecord(room, roomPreviews = []) {
   );
 }
 
-function getRoomPreview(room, roomPreviews = []) {
+function getRoomPreview(room, state = {}) {
   if (!room) {
     return {
       image: "",
@@ -55,7 +73,7 @@ function getRoomPreview(room, roomPreviews = []) {
     };
   }
 
-  const tierRec = getTierPreviewRecord(room, roomPreviews) || {};
+  const tierRec = getTierPreviewRecord(room, state) || {};
   const rawAmenities = tierRec.amenities ?? room.customAmenities ?? [];
   const amenities = Array.isArray(rawAmenities)
     ? rawAmenities.map((s) => String(s).trim()).filter(Boolean)
@@ -74,7 +92,7 @@ function getRoomPreview(room, roomPreviews = []) {
   };
 }
 
-function buildRightPreviewCardHtml(room, currency, roomPreviews = []) {
+function buildRightPreviewCardHtml(room, currency, state = {}) {
   if (!room) {
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
@@ -84,7 +102,7 @@ function buildRightPreviewCardHtml(room, currency, roomPreviews = []) {
     `;
   }
 
-  const preview = getRoomPreview(room, roomPreviews);
+  const preview = getRoomPreview(room, state);
   const title = room.subTier || room.type || "";
 
   return `
@@ -238,7 +256,7 @@ export function calculateBillBreakdown({
 }
 
 export function renderGuestPortal(container, state, helpers) {
-  const { user, rooms, bookings, folioItems, settings, roomPreviews = [] } = state;
+  const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
 
@@ -249,7 +267,7 @@ export function renderGuestPortal(container, state, helpers) {
     .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
-  const initialPreview = getRoomPreview(initialAvailableRooms[0], roomPreviews);
+  const initialPreview = getRoomPreview(initialAvailableRooms[0], state);
 
   const myBookings = bookings.filter(
     (b) =>
@@ -381,7 +399,7 @@ export function renderGuestPortal(container, state, helpers) {
 
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency, roomPreviews)}
+          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency, state)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -521,7 +539,7 @@ export function renderGuestPortal(container, state, helpers) {
 
   function syncRoomDescription(room) {
     if (!descPreview) return;
-    const text = getRoomPreview(room, roomPreviews).description;
+    const text = getRoomPreview(room, state).description;
     descPreview.textContent = text;
     descPreview.classList.toggle("hidden", !text);
   }
@@ -597,7 +615,7 @@ export function renderGuestPortal(container, state, helpers) {
     const activeRoom = getSelectedRoom();
     syncRoomDescription(activeRoom);
     if (rightPreview) {
-      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency, roomPreviews);
+      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency, state);
     }
     updateSummary();
   }
@@ -607,7 +625,7 @@ export function renderGuestPortal(container, state, helpers) {
       const selected = getSelectedRoom();
       syncRoomDescription(selected);
       if (rightPreview) {
-        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency, roomPreviews);
+        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency, state);
       }
       updateSummary();
     };
