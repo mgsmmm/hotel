@@ -379,7 +379,7 @@ export function renderRoomGrid(container, state, helpers) {
                             }
                             ${
                               canClean && (room.effectiveStatus === "dirty" || room.effectiveStatus === "maintenance")
-                                ? `<button data-clean="${room.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-medium text-[11px] cursor-pointer">Mark Clean</button>`
+                                ? `<button data-clean="${room.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-medium text-[11px] cursor-pointer">Set Available</button>`
                                 : ""
                             }
                             ${
@@ -519,7 +519,7 @@ export function renderRoomGrid(container, state, helpers) {
       await updateRecord("rooms", roomId, { status: "available", rush: false, updatedAt: nowIso });
       if (room) {
         await createRecord("audit_logs", {
-          action: "Marked Room Available",
+          action: "Set Room Available",
           target: `Room ${room.roomNumber}`,
           details: "Cleared dirty/maintenance status and set room to available",
           actorName: user.name,
