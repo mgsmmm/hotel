@@ -71,7 +71,7 @@ function getPaymentSourceInfo(p, bookings = []) {
       description:
         rawDesc ||
         (stayRange
-          ? `Online guest reservation deposit (${stayRange})`
+          ? `Online guest deposit (${stayRange})`
           : "Online guest reservation deposit"),
       badgeClass: "bg-violet-500/15 text-violet-300 border-violet-500/30"
     };
@@ -80,12 +80,14 @@ function getPaymentSourceInfo(p, bookings = []) {
   if (
     lowerCombined.includes("checkout") ||
     lowerCombined.includes("check-out") ||
-    lowerCombined.includes("settle") ||
-    lowerCombined.includes("balance")
+    lowerCombined.includes("balance") ||
+    lowerCombined.includes("settle")
   ) {
     return {
       sourceLabel: rawType || "Checkout Settlement",
-      description: rawDesc || "Final stay balance settlement at check-out",
+      description:
+        rawDesc ||
+        (stayRange ? `Stay settlement (${stayRange})` : "Final stay balance at check-out"),
       badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
     };
   }
@@ -99,7 +101,7 @@ function getPaymentSourceInfo(p, bookings = []) {
   ) {
     return {
       sourceLabel: rawType || "POS / Stay Charge",
-      description: rawDesc || "Room service, minibar, or stay add-on payment",
+      description: rawDesc || "Room service, minibar, or add-on charge",
       badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30"
     };
   }
@@ -107,7 +109,7 @@ function getPaymentSourceInfo(p, bookings = []) {
   if (lowerCombined.includes("check-in") || lowerCombined.includes("checkin")) {
     return {
       sourceLabel: rawType || "Check-In Payment",
-      description: rawDesc || "Front desk payment collected at check-in",
+      description: rawDesc || "Front desk payment at check-in",
       badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30"
     };
   }
@@ -116,7 +118,7 @@ function getPaymentSourceInfo(p, bookings = []) {
     sourceLabel: rawType || rawSource || "Front Desk Payment",
     description:
       rawDesc ||
-      (stayRange ? `Room & stay payment (${stayRange})` : "Recorded reservation or stay payment"),
+      (stayRange ? `Room & stay payment (${stayRange})` : "Recorded stay payment"),
     badgeClass: "bg-slate-800 text-slate-300 border-slate-700"
   };
 }
@@ -140,14 +142,12 @@ function getPaymentAmount(p, bookings = [], folioItems = [], taxRate = 12) {
     }
   }
 
-  // Fallback: compute from subtotal + tax if stored on payment
   const sub = Number(p.subtotal ?? 0);
   const tax = Number(p.tax ?? 0);
   if (Number.isFinite(sub + tax) && sub + tax > 0) {
     return sub + tax;
   }
 
-  // Fallback for legacy receipts: calculate from linked booking / folio items
   if (p.bookingId) {
     const items = folioItems.filter((f) => f.bookingId === p.bookingId && !f.voided);
     if (items.length > 0) {
@@ -200,12 +200,10 @@ export function renderReports(container, state, helpers) {
     (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
 
-  // Filter payments by Admins / Staff / Guests
   const filteredPayments = sortedPayments.filter((p) =>
     matchesRoleFilter(p.processedRole, p.processedBy, staffUsers, p)
   );
 
-  // Collected Revenue is the exact sum of every row's Amount Paid in filteredPayments
   const totalRevenue = filteredPayments.reduce(
     (sum, p) => sum + getPaymentAmount(p, bookings, folioItems, taxRate),
     0
@@ -272,20 +270,20 @@ export function renderReports(container, state, helpers) {
 
   if (activeLogTab === "payments") {
     activeTableHtml = `
-      <table class="w-full text-left text-xs">
+      <table class="w-full min-w-[980px] text-left text-xs border-separate border-spacing-0">
         <thead class="sticky top-0 bg-panel z-10">
           <tr class="border-b border-slate-800 text-slate-400">
-            <th class="pb-3 pt-1">Receipt #</th>
-            <th class="pb-3 pt-1">Room</th>
-            <th class="pb-3 pt-1">Guest</th>
-            <th class="pb-3 pt-1">Source &amp; Description</th>
-            <th class="pb-3 pt-1">Method</th>
-            <th class="pb-3 pt-1">Processed By</th>
-            <th class="pb-3 pt-1">Date &amp; Time</th>
-            <th class="pb-3 pt-1 text-right">Amount Paid</th>
+            <th class="pb-3 pt-1 px-2.5 w-[105px]">Receipt #</th>
+            <th class="pb-3 pt-1 px-2.5 w-[85px]">Room</th>
+            <th class="pb-3 pt-1 px-2.5 w-[150px]">Guest</th>
+            <th class="pb-3 pt-1 px-3 w-[230px]">Source &amp; Description</th>
+            <th class="pb-3 pt-1 px-2.5 w-[115px]">Method</th>
+            <th class="pb-3 pt-1 px-2.5 w-[170px]">Processed By</th>
+            <th class="pb-3 pt-1 px-2.5 w-[125px]">Date &amp; Time</th>
+            <th class="pb-3 pt-1 px-2.5 w-[105px] text-right">Amount Paid</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-800/70">
+        <tbody class="divide-y divide-slate-800/70 align-top">
           ${
             filteredPayments.length === 0
               ? `<tr><td colspan="8" class="py-12 text-center text-slate-500">No payment receipts match this filter.</td></tr>`
@@ -298,31 +296,33 @@ export function renderReports(container, state, helpers) {
                       badge.group === "GUEST"
                         ? p.processedBy || "Online Guest Portal"
                         : p.processedBy || "Mark Admin";
+                    const dateStr =
+                      p.paidAt || p.createdAt
+                        ? new Date(p.paidAt || p.createdAt).toLocaleString()
+                        : "-";
 
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
-                        <td class="py-3 font-mono text-sky-400">${getReceiptLabel(p)}</td>
-                        <td class="py-3 font-bold text-white">Room ${p.roomNumber || "-"}</td>
-                        <td class="py-3 text-slate-300 max-w-[180px] truncate" title="${p.guestName || "-"}">${p.guestName || "-"}</td>
-                        <td class="py-3 max-w-[240px]">
-                          <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${sourceInfo.badgeClass}">
+                        <td class="py-3.5 px-2.5 font-mono text-sky-400 whitespace-nowrap">${getReceiptLabel(p)}</td>
+                        <td class="py-3.5 px-2.5 font-bold text-white whitespace-nowrap">Room ${p.roomNumber || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-slate-300 break-all" title="${p.guestName || "-"}">${p.guestName || "-"}</td>
+                        <td class="py-3.5 px-3">
+                          <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${sourceInfo.badgeClass}">
                             ${sourceInfo.sourceLabel}
                           </span>
-                          <p class="text-[11px] text-slate-400 mt-1 truncate" title="${sourceInfo.description}">
+                          <p class="text-[11px] text-slate-400 mt-1 leading-snug break-words" title="${sourceInfo.description}">
                             ${sourceInfo.description}
                           </p>
                         </td>
-                        <td class="py-3 text-slate-400">${p.method || "Cash"}</td>
-                        <td class="py-3">
-                          <span class="font-semibold text-white">${processorName}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
+                        <td class="py-3.5 px-2.5 text-slate-400">${p.method || "Cash"}</td>
+                        <td class="py-3.5 px-2.5">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-semibold text-white break-all">${processorName}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${badge.className}">${badge.label}</span>
+                          </div>
                         </td>
-                        <td class="py-3 text-slate-400">${
-                          p.paidAt || p.createdAt
-                            ? new Date(p.paidAt || p.createdAt).toLocaleString()
-                            : "-"
-                        }</td>
-                        <td class="py-3 text-right font-mono font-bold text-emerald-400">${currency}${amt.toLocaleString(
+                        <td class="py-3.5 px-2.5 text-slate-400 leading-snug">${dateStr}</td>
+                        <td class="py-3.5 px-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">${currency}${amt.toLocaleString(
                       undefined,
                       { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                     )}</td>
@@ -336,17 +336,17 @@ export function renderReports(container, state, helpers) {
     `;
   } else if (activeLogTab === "activity") {
     activeTableHtml = `
-      <table class="w-full text-left text-xs">
+      <table class="w-full min-w-[820px] text-left text-xs border-separate border-spacing-0">
         <thead class="sticky top-0 bg-panel z-10">
           <tr class="border-b border-slate-800 text-slate-400">
-            <th class="pb-3 pt-1">Updated By</th>
-            <th class="pb-3 pt-1">Action</th>
-            <th class="pb-3 pt-1">Target</th>
-            <th class="pb-3 pt-1">Details</th>
-            <th class="pb-3 pt-1 text-right">Date &amp; Time</th>
+            <th class="pb-3 pt-1 px-2.5 w-[180px]">Updated By</th>
+            <th class="pb-3 pt-1 px-2.5 w-[170px]">Action</th>
+            <th class="pb-3 pt-1 px-2.5 w-[150px]">Target</th>
+            <th class="pb-3 pt-1 px-2.5">Details</th>
+            <th class="pb-3 pt-1 px-2.5 w-[140px] text-right">Date &amp; Time</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-800/70">
+        <tbody class="divide-y divide-slate-800/70 align-top">
           ${
             filteredActivityLogs.length === 0
               ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No activity logs recorded yet for this filter.</td></tr>`
@@ -355,14 +355,16 @@ export function renderReports(container, state, helpers) {
                     const badge = getActorBadgeMeta(log.actorRole, log.actorName, staffUsers, null);
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
-                        <td class="py-3">
-                          <span class="font-semibold text-white">${log.actorName || "Staff"}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
+                        <td class="py-3.5 px-2.5">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-semibold text-white break-all">${log.actorName || "Staff"}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${badge.className}">${badge.label}</span>
+                          </div>
                         </td>
-                        <td class="py-3 font-medium text-sky-400">${log.action || "-"}</td>
-                        <td class="py-3 text-slate-200">${log.target || "-"}</td>
-                        <td class="py-3 text-slate-400">${log.details || "-"}</td>
-                        <td class="py-3 text-right text-slate-400">${
+                        <td class="py-3.5 px-2.5 font-medium text-sky-400">${log.action || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-slate-200">${log.target || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-slate-400 leading-snug">${log.details || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-right text-slate-400">${
                           log.createdAt ? new Date(log.createdAt).toLocaleString() : "-"
                         }</td>
                       </tr>
@@ -375,17 +377,17 @@ export function renderReports(container, state, helpers) {
     `;
   } else {
     activeTableHtml = `
-      <table class="w-full text-left text-xs">
+      <table class="w-full min-w-[820px] text-left text-xs border-separate border-spacing-0">
         <thead class="sticky top-0 bg-panel z-10">
           <tr class="border-b border-slate-800 text-slate-400">
-            <th class="pb-3 pt-1">Staff / Admin</th>
-            <th class="pb-3 pt-1">Room</th>
-            <th class="pb-3 pt-1">Housekeeping Action</th>
-            <th class="pb-3 pt-1">Notes</th>
-            <th class="pb-3 pt-1 text-right">Date &amp; Time</th>
+            <th class="pb-3 pt-1 px-2.5 w-[180px]">Staff / Admin</th>
+            <th class="pb-3 pt-1 px-2.5 w-[110px]">Room</th>
+            <th class="pb-3 pt-1 px-2.5 w-[180px]">Housekeeping Action</th>
+            <th class="pb-3 pt-1 px-2.5">Notes</th>
+            <th class="pb-3 pt-1 px-2.5 w-[140px] text-right">Date &amp; Time</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-800/70">
+        <tbody class="divide-y divide-slate-800/70 align-top">
           ${
             filteredHousekeepingLogs.length === 0
               ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No housekeeping logs recorded yet.</td></tr>`
@@ -394,14 +396,16 @@ export function renderReports(container, state, helpers) {
                     const badge = getActorBadgeMeta(log.actorRole, log.actorName, staffUsers, null);
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
-                        <td class="py-3">
-                          <span class="font-semibold text-white">${log.actorName || "Housekeeping"}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
+                        <td class="py-3.5 px-2.5">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-semibold text-white break-all">${log.actorName || "Housekeeping"}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${badge.className}">${badge.label}</span>
+                          </div>
                         </td>
-                        <td class="py-3 font-bold text-white">${log.target || "-"}</td>
-                        <td class="py-3 font-medium text-emerald-400">${log.action || "-"}</td>
-                        <td class="py-3 text-slate-400">${log.details || "-"}</td>
-                        <td class="py-3 text-right text-slate-400">${
+                        <td class="py-3.5 px-2.5 font-bold text-white whitespace-nowrap">${log.target || "-"}</td>
+                        <td class="py-3.5 px-2.5 font-medium text-emerald-400">${log.action || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-slate-400 leading-snug">${log.details || "-"}</td>
+                        <td class="py-3.5 px-2.5 text-right text-slate-400">${
                           log.createdAt ? new Date(log.createdAt).toLocaleString() : "Current Queue"
                         }</td>
                       </tr>
