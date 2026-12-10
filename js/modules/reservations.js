@@ -143,6 +143,7 @@ export function renderReservations(container, state, helpers) {
                             : Number(room?.rate || 0) * nights;
                         const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
                         const paidSoFar = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
+                        const isCheckedIn = String(b.status || "").toLowerCase() === "checked_in";
                         const canAdjustUnpaid = b.status === "reserved" && paidSoFar <= 0;
 
                         const calc = calculateBillBreakdown({
@@ -173,7 +174,7 @@ export function renderReservations(container, state, helpers) {
                           </td>
                           <td class="py-3">
                             <span class="px-2 py-0.5 rounded-full text-[11px] border capitalize ${
-                              b.status === "checked_in"
+                              isCheckedIn
                                 ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
                                 : "bg-amber-500/15 text-amber-300 border-amber-500/30"
                             }">
@@ -192,11 +193,15 @@ export function renderReservations(container, state, helpers) {
                                 : ""
                             }
                             ${
-                              b.status === "checked_in"
+                              isCheckedIn
                                 ? `<button data-bill-b="${b.id}" class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 cursor-pointer">Folio</button>`
                                 : ""
                             }
-                            <button data-cancel-b="${b.id}" class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer">Cancel</button>
+                            ${
+                              !isCheckedIn
+                                ? `<button data-cancel-b="${b.id}" class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer">Cancel</button>`
+                                : ""
+                            }
                           </td>
                         </tr>
                       `;
@@ -814,7 +819,12 @@ export function renderReservations(container, state, helpers) {
   container.querySelectorAll("[data-cancel-b]").forEach((btn) => {
     btn.onclick = async () => {
       const b = bookings.find((x) => x.id === btn.dataset.cancelB);
-      if (b && b.roomId) {
+      if (!b) return;
+      if (String(b.status || "").toLowerCase() === "checked_in") {
+        alert("Cannot cancel a reservation after the guest has already checked in.");
+        return;
+      }
+      if (b.roomId) {
         await updateRecord("rooms", b.roomId, { status: "available", rush: false });
       }
       await deleteRecord("bookings", btn.dataset.cancelB);
