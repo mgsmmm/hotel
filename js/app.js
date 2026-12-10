@@ -144,6 +144,8 @@ function clearSignupFields() {
     const el = document.getElementById(id);
     if (el) el.value = "";
   });
+  const privacyEl = document.getElementById("signup-privacy");
+  if (privacyEl) privacyEl.checked = false;
 }
 
 function applyModuleSearchFilter() {
@@ -494,6 +496,7 @@ window.doSignup = async function () {
     const email = (document.getElementById("signup-email")?.value || "").trim();
     const username = (document.getElementById("signup-username")?.value || "").trim();
     const password = (document.getElementById("signup-password")?.value || "").trim();
+    const agreedPrivacy = Boolean(document.getElementById("signup-privacy")?.checked);
     const errorEl = document.getElementById("signup-error");
 
     if (errorEl) errorEl.classList.add("hidden");
@@ -501,6 +504,14 @@ window.doSignup = async function () {
     if (!name || !phone || !email || !username || !password) {
       if (errorEl) {
         errorEl.textContent = "Please fill in all fields to create your guest account.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    if (!agreedPrivacy) {
+      if (errorEl) {
+        errorEl.textContent = "Please agree to the Privacy Policy before creating your guest account.";
         errorEl.classList.remove("hidden");
       }
       return;
@@ -957,6 +968,48 @@ window.openGuestPasswordReset = function () {
       saveBtn.textContent = "Verify PIN & Reset Password";
     }
   };
+};
+
+window.openPrivacyPolicyModal = function () {
+  openModal(`
+    <div class="space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Privacy Policy</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Data Privacy Notice for Hotel MS accounts and reservations</p>
+        </div>
+        <button type="button" id="close-pp-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div>
+          <p class="font-semibold text-slate-900 dark:text-white">1. Information We Collect</p>
+          <p class="mt-0.5">We collect your full name, mobile number, Gmail address, username, reservation dates, billing/payment references, and service requests needed to manage your stay.</p>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-900 dark:text-white">2. How We Use Your Information</p>
+          <p class="mt-0.5">Your details are used solely for account authentication, password recovery PIN delivery, room bookings, check-in/check-out, billing, and guest requests.</p>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-900 dark:text-white">3. Storage &amp; Access Control</p>
+          <p class="mt-0.5">Records are stored in our system database and restricted by role so only authorized hotel staff and administrators can access operational records.</p>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-900 dark:text-white">4. Your Choices</p>
+          <p class="mt-0.5">You may update your password anytime or contact the front desk / administrator regarding corrections or inquiries about your account records.</p>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2">
+        <button type="button" id="done-pp-modal" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
+          Close
+        </button>
+      </div>
+    </div>
+  `);
+
+  document.getElementById("close-pp-modal").onclick = closeModal;
+  document.getElementById("done-pp-modal").onclick = closeModal;
 };
 
 window.doLogout = function () {
