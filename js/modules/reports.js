@@ -1,4 +1,4 @@
-let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF"
+let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF" | "GUEST"
 let activeLogTab = "payments"; // "payments" | "activity" | "housekeeping"
 
 function isAdminRecord(roleText = "", actorName = "", staffUsers = []) {
@@ -10,10 +10,115 @@ function isAdminRecord(roleText = "", actorName = "", staffUsers = []) {
   return matched?.role === "admin";
 }
 
-function matchesRoleFilter(roleText, actorName, staffUsers) {
+function isGuestRecord(roleText = "", payment = null) {
+  const r = String(roleText || "").toLowerCase();
+  if (r.includes("guest")) return true;
+
+  if (payment) {
+    const src = String(payment.paymentSource || payment.source || payment.paymentType || "").toLowerCase();
+    const receipt = String(payment.receiptNo || "").toUpperCase();
+    if (src.includes("guest") || src.includes("online deposit") || receipt.startsWith("DEP-")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getActorBadgeMeta(roleText = "", actorName = "", staffUsers = [], payment = null) {
+  if (isAdminRecord(roleText, actorName, staffUsers)) {
+    return {
+      group: "ADMIN",
+      label: "Admin",
+      className: "bg-amber-500/15 text-amber-300 border-amber-500/30"
+    };
+  }
+  if (isGuestRecord(roleText, payment)) {
+    return {
+      group: "GUEST",
+      label: "Guest (Online)",
+      className: "bg-violet-500/15 text-violet-300 border-violet-500/30"
+    };
+  }
+  return {
+    group: "STAFF",
+    label: "Staff",
+    className: "bg-sky-500/15 text-sky-300 border-sky-500/30"
+  };
+}
+
+function matchesRoleFilter(roleText, actorName, staffUsers, payment = null) {
   if (roleFilter === "ALL") return true;
-  const admin = isAdminRecord(roleText, actorName, staffUsers);
-  return roleFilter === "ADMIN" ? admin : !admin;
+  const badge = getActorBadgeMeta(roleText, actorName, staffUsers, payment);
+  return badge.group === roleFilter;
+}
+
+function getPaymentSourceInfo(p, bookings = []) {
+  const rawType = String(p.paymentType || "").trim();
+  const rawDesc = String(p.description || "").trim();
+  const rawSource = String(p.paymentSource || p.source || "").trim();
+  const receipt = String(p.receiptNo || "").toUpperCase();
+  const lowerCombined = `${rawType} ${rawDesc} ${rawSource} ${receipt}`.toLowerCase();
+
+  const linkedBooking = p.bookingId ? bookings.find((b) => b.id === p.bookingId) : null;
+  const stayRange =
+    linkedBooking?.checkIn && linkedBooking?.checkOut
+      ? `${linkedBooking.checkIn} → ${linkedBooking.checkOut}`
+      : "";
+
+  if (lowerCombined.includes("deposit") || receipt.startsWith("DEP-")) {
+    return {
+      sourceLabel: "30% Online Deposit",
+      description:
+        rawDesc ||
+        (stayRange
+          ? `Online guest reservation deposit (${stayRange})`
+          : "Online guest reservation deposit"),
+      badgeClass: "bg-violet-500/15 text-violet-300 border-violet-500/30"
+    };
+  }
+
+  if (
+    lowerCombined.includes("checkout") ||
+    lowerCombined.includes("check-out") ||
+    lowerCombined.includes("settle") ||
+    lowerCombined.includes("balance")
+  ) {
+    return {
+      sourceLabel: rawType || "Checkout Settlement",
+      description: rawDesc || "Final stay balance settlement at check-out",
+      badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+    };
+  }
+
+  if (
+    lowerCombined.includes("pos") ||
+    lowerCombined.includes("folio") ||
+    lowerCombined.includes("add-on") ||
+    lowerCombined.includes("addon") ||
+    lowerCombined.includes("charge")
+  ) {
+    return {
+      sourceLabel: rawType || "POS / Stay Charge",
+      description: rawDesc || "Room service, minibar, or stay add-on payment",
+      badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30"
+    };
+  }
+
+  if (lowerCombined.includes("check-in") || lowerCombined.includes("checkin")) {
+    return {
+      sourceLabel: rawType || "Check-In Payment",
+      description: rawDesc || "Front desk payment collected at check-in",
+      badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30"
+    };
+  }
+
+  return {
+    sourceLabel: rawType || rawSource || "Front Desk Payment",
+    description:
+      rawDesc ||
+      (stayRange ? `Room & stay payment (${stayRange})` : "Recorded reservation or stay payment"),
+    badgeClass: "bg-slate-800 text-slate-300 border-slate-700"
+  };
 }
 
 function getPaymentAmount(p, bookings = [], folioItems = [], taxRate = 12) {
@@ -66,6 +171,19 @@ function getReceiptLabel(p) {
   return "OR-RECORD";
 }
 
+function getFilterTitleLabel(filterVal) {
+  switch (filterVal) {
+    case "ADMIN":
+      return "Admins";
+    case "STAFF":
+      return "Staff";
+    case "GUEST":
+      return "Guests (Online)";
+    default:
+      return "All";
+  }
+}
+
 export function renderReports(container, state, helpers) {
   const { rooms, bookings, payments, settings } = state;
   const folioItems = state.folioItems || [];
@@ -82,9 +200,9 @@ export function renderReports(container, state, helpers) {
     (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
   );
 
-  // Filter payments by Admins vs Staff
+  // Filter payments by Admins / Staff / Guests
   const filteredPayments = sortedPayments.filter((p) =>
-    matchesRoleFilter(p.processedRole, p.processedBy, staffUsers)
+    matchesRoleFilter(p.processedRole, p.processedBy, staffUsers, p)
   );
 
   // Collected Revenue is the exact sum of every row's Amount Paid in filteredPayments
@@ -106,11 +224,11 @@ export function renderReports(container, state, helpers) {
 
   const filteredActivityLogs = sortedLogs
     .filter((log) => !isHousekeepingLog(log))
-    .filter((log) => matchesRoleFilter(log.actorRole, log.actorName, staffUsers));
+    .filter((log) => matchesRoleFilter(log.actorRole, log.actorName, staffUsers, null));
 
   const loggedHousekeeping = sortedLogs
     .filter((log) => isHousekeepingLog(log))
-    .filter((log) => matchesRoleFilter(log.actorRole, log.actorName, staffUsers));
+    .filter((log) => matchesRoleFilter(log.actorRole, log.actorName, staffUsers, null));
 
   const roomStatusFallback = rooms
     .filter((r) => r.status === "dirty" || r.status === "maintenance" || r.assignedTo || r.updatedBy)
@@ -122,7 +240,7 @@ export function renderReports(container, state, helpers) {
       details: r.rush ? "Rush Turnover Priority" : r.type || "",
       createdAt: r.updatedAt || ""
     }))
-    .filter((item) => matchesRoleFilter(item.actorRole, item.actorName, staffUsers));
+    .filter((item) => matchesRoleFilter(item.actorRole, item.actorName, staffUsers, null));
 
   const filteredHousekeepingLogs =
     loggedHousekeeping.length > 0 ? loggedHousekeeping : roomStatusFallback;
@@ -160,33 +278,44 @@ export function renderReports(container, state, helpers) {
             <th class="pb-3 pt-1">Receipt #</th>
             <th class="pb-3 pt-1">Room</th>
             <th class="pb-3 pt-1">Guest</th>
+            <th class="pb-3 pt-1">Source &amp; Description</th>
             <th class="pb-3 pt-1">Method</th>
             <th class="pb-3 pt-1">Processed By</th>
-            <th class="pb-3 pt-1">Date & Time</th>
+            <th class="pb-3 pt-1">Date &amp; Time</th>
             <th class="pb-3 pt-1 text-right">Amount Paid</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70">
           ${
             filteredPayments.length === 0
-              ? `<tr><td colspan="7" class="py-12 text-center text-slate-500">No payment receipts match this filter.</td></tr>`
+              ? `<tr><td colspan="8" class="py-12 text-center text-slate-500">No payment receipts match this filter.</td></tr>`
               : filteredPayments
                   .map((p) => {
                     const amt = getPaymentAmount(p, bookings, folioItems, taxRate);
-                    const admin = isAdminRecord(p.processedRole, p.processedBy, staffUsers);
+                    const badge = getActorBadgeMeta(p.processedRole, p.processedBy, staffUsers, p);
+                    const sourceInfo = getPaymentSourceInfo(p, bookings);
+                    const processorName =
+                      badge.group === "GUEST"
+                        ? p.processedBy || "Online Guest Portal"
+                        : p.processedBy || "Mark Admin";
+
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
                         <td class="py-3 font-mono text-sky-400">${getReceiptLabel(p)}</td>
                         <td class="py-3 font-bold text-white">Room ${p.roomNumber || "-"}</td>
-                        <td class="py-3 text-slate-300">${p.guestName || "-"}</td>
+                        <td class="py-3 text-slate-300 max-w-[180px] truncate" title="${p.guestName || "-"}">${p.guestName || "-"}</td>
+                        <td class="py-3 max-w-[240px]">
+                          <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${sourceInfo.badgeClass}">
+                            ${sourceInfo.sourceLabel}
+                          </span>
+                          <p class="text-[11px] text-slate-400 mt-1 truncate" title="${sourceInfo.description}">
+                            ${sourceInfo.description}
+                          </p>
+                        </td>
                         <td class="py-3 text-slate-400">${p.method || "Cash"}</td>
                         <td class="py-3">
-                          <span class="font-semibold text-white">${p.processedBy || "Mark Admin"}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${
-                            admin
-                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                              : "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                          }">${admin ? "Admin" : "Staff"}</span>
+                          <span class="font-semibold text-white">${processorName}</span>
+                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
                         </td>
                         <td class="py-3 text-slate-400">${
                           p.paidAt || p.createdAt
@@ -214,7 +343,7 @@ export function renderReports(container, state, helpers) {
             <th class="pb-3 pt-1">Action</th>
             <th class="pb-3 pt-1">Target</th>
             <th class="pb-3 pt-1">Details</th>
-            <th class="pb-3 pt-1 text-right">Date & Time</th>
+            <th class="pb-3 pt-1 text-right">Date &amp; Time</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70">
@@ -223,16 +352,12 @@ export function renderReports(container, state, helpers) {
               ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No activity logs recorded yet for this filter.</td></tr>`
               : filteredActivityLogs
                   .map((log) => {
-                    const admin = isAdminRecord(log.actorRole, log.actorName, staffUsers);
+                    const badge = getActorBadgeMeta(log.actorRole, log.actorName, staffUsers, null);
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
                         <td class="py-3">
                           <span class="font-semibold text-white">${log.actorName || "Staff"}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${
-                            admin
-                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                              : "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                          }">${admin ? "Admin" : "Staff"}</span>
+                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
                         </td>
                         <td class="py-3 font-medium text-sky-400">${log.action || "-"}</td>
                         <td class="py-3 text-slate-200">${log.target || "-"}</td>
@@ -257,7 +382,7 @@ export function renderReports(container, state, helpers) {
             <th class="pb-3 pt-1">Room</th>
             <th class="pb-3 pt-1">Housekeeping Action</th>
             <th class="pb-3 pt-1">Notes</th>
-            <th class="pb-3 pt-1 text-right">Date & Time</th>
+            <th class="pb-3 pt-1 text-right">Date &amp; Time</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70">
@@ -266,16 +391,12 @@ export function renderReports(container, state, helpers) {
               ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No housekeeping logs recorded yet.</td></tr>`
               : filteredHousekeepingLogs
                   .map((log) => {
-                    const admin = isAdminRecord(log.actorRole, log.actorName, staffUsers);
+                    const badge = getActorBadgeMeta(log.actorRole, log.actorName, staffUsers, null);
                     return `
                       <tr class="hover:bg-obsidian/40 transition">
                         <td class="py-3">
                           <span class="font-semibold text-white">${log.actorName || "Housekeeping"}</span>
-                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${
-                            admin
-                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                              : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                          }">${admin ? "Admin" : "Staff"}</span>
+                          <span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${badge.className}">${badge.label}</span>
                         </td>
                         <td class="py-3 font-bold text-white">${log.target || "-"}</td>
                         <td class="py-3 font-medium text-emerald-400">${log.action || "-"}</td>
@@ -298,9 +419,7 @@ export function renderReports(container, state, helpers) {
       <!-- Top Summary Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-          <p class="text-xs text-slate-400">Collected Revenue (${
-            roleFilter === "ALL" ? "All" : roleFilter === "ADMIN" ? "Admins" : "Staff"
-          })</p>
+          <p class="text-xs text-slate-400">Collected Revenue (${getFilterTitleLabel(roleFilter)})</p>
           <p class="text-2xl font-bold text-emerald-400 mt-1">${currency}${totalRevenue.toLocaleString(
     undefined,
     { minimumFractionDigits: 2, maximumFractionDigits: 2 }
@@ -326,13 +445,14 @@ export function renderReports(container, state, helpers) {
             ${tabButton("housekeeping", "Housekeeping Logs", filteredHousekeepingLogs.length)}
           </div>
 
-          <!-- Simplified Role Filter: All / Admins / Staff -->
+          <!-- Role Filter: All / Admins / Staff / Guests -->
           <div class="flex items-center gap-2">
             <label for="report-role-filter" class="text-xs text-slate-400">Filter:</label>
             <select id="report-role-filter" class="px-3 py-2 rounded-xl bg-obsidian border border-slate-700 text-xs font-semibold text-white cursor-pointer">
-              <option value="ALL" ${roleFilter === "ALL" ? "selected" : ""}>All (Admins & Staff)</option>
+              <option value="ALL" ${roleFilter === "ALL" ? "selected" : ""}>All (Admins, Staff &amp; Guests)</option>
               <option value="ADMIN" ${roleFilter === "ADMIN" ? "selected" : ""}>Admins Only</option>
               <option value="STAFF" ${roleFilter === "STAFF" ? "selected" : ""}>Staff Only</option>
+              <option value="GUEST" ${roleFilter === "GUEST" ? "selected" : ""}>Guests (Online Deposits)</option>
             </select>
           </div>
         </div>
