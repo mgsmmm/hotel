@@ -13,6 +13,9 @@ const DUMMY_PAYMENT_ACCOUNTS = {
   }
 };
 
+// Anti-spam cooldown between rapid submissions (10 seconds)
+const BOOKING_COOLDOWN_MS = 10000;
+
 function getLocalDateStr(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
   const yyyy = d.getFullYear();
@@ -196,7 +199,7 @@ export function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
   const reqStart = parseDateMs(checkIn);
   const reqEnd = parseDateMs(checkOut);
 
-  return !bookings.some((b) => {
+  return !(Array.isArray(bookings) ? bookings : []).some((b) => {
     const status = String(b.status || "").toLowerCase();
     if (status === "checked_out" || status === "cancelled" || status === "canceled") {
       return false;
@@ -293,12 +296,12 @@ export function renderGuestPortal(container, state, helpers) {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">1. Check-In Date</label>
-              <input id="gb-in" type="date" value="${today}" required
+              <input id="gb-in" type="date" value="${today}" min="${today}" required
                 class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
             </div>
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">Check-Out Date</label>
-              <input id="gb-out" type="date" value="${tomorrow}" required
+              <input id="gb-out" type="date" value="${tomorrow}" min="${tomorrow}" required
                 class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
             </div>
           </div>
@@ -532,6 +535,7 @@ export function renderGuestPortal(container, state, helpers) {
   const submitBtn = document.getElementById("gb-submit-btn");
 
   let currentAvailableRooms = [...initialAvailableRooms];
+  let isSubmittingForm = false;
 
   function getSelectedRoom() {
     return currentAvailableRooms.find((r) => r.id === roomSelect?.value) || currentAvailableRooms[0] || null;
@@ -572,10 +576,15 @@ export function renderGuestPortal(container, state, helpers) {
     if (totalEl) totalEl.textContent = fmtMoney(currency, calc.totalBill);
     if (depositEl) depositEl.textContent = fmtMoney(currency, depositAmount);
     if (balanceEl) balanceEl.textContent = fmtMoney(currency, estBalance);
-    if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+    if (submitBtn) submitBtn.disabled = isSubmittingForm || currentAvailableRooms.length === 0;
   }
 
   function refreshAvailableRoomsForDates() {
+    const minToday = getLocalDateStr(0);
+    if (inInput?.value && inInput.value < minToday) {
+      inInput.value = minToday;
+    }
+
     if (inInput?.value && outInput?.value && outInput.value <= inInput.value) {
       const startMs = parseDateMs(inInput.value);
       if (Number.isFinite(startMs)) {
@@ -636,170 +645,237 @@ export function renderGuestPortal(container, state, helpers) {
 
   document.getElementById("guest-book-form").onsubmit = async (e) => {
     e.preventDefault();
-    const checkIn = document.getElementById("gb-in").value;
-    const checkOut = document.getElementById("gb-out").value;
-    const roomId = document.getElementById("gb-room").value;
-    const room = currentAvailableRooms.find((r) => r.id === roomId) || rooms.find((r) => r.id === roomId);
-    if (!room) return;
+    if (isSubmittingForm) return;
+    isSubmittingForm = true;
+    if (submitBtn) submitBtn.disabled = true;
 
-    if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
-      alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
-      refreshAvailableRoomsForDates();
-      return;
-    }
-
-    const nights = computeStayNights(checkIn, checkOut);
-    const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
-    const guestName = document.getElementById("gb-name").value.trim();
-    const guestPhone = document.getElementById("gb-phone").value.trim();
-    const guestEmail = document.getElementById("gb-email").value.trim();
-    const notes = document.getElementById("gb-notes").value.trim();
-    const method = document.getElementById("gb-pay-method")?.value || "GCash / E-Wallet";
-    const initialRef = document.getElementById("gb-ref")?.value.trim() || "";
-
-    const calc = calculateBillBreakdown({
-      grossSubtotal: roomSubtotal,
-      taxRate,
-      isPwdSenior: false,
-      amountPaid: 0
-    });
-
-    const depositPaid = Math.round(calc.totalBill * 0.3 * 100) / 100;
-    const dummyAcct = DUMMY_PAYMENT_ACCOUNTS[method] || DUMMY_PAYMENT_ACCOUNTS["GCash / E-Wallet"];
-
-    helpers.openModal(`
-      <div class="space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div>
-            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Test Payment Sandbox
-            </span>
-            <h3 class="text-base font-bold text-white mt-1">Simulated ${dummyAcct.providerLabel} Deposit</h3>
-          </div>
-          <button type="button" id="close-test-pay-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
-        </div>
-
-        <div class="p-4 rounded-xl bg-obsidian border border-slate-800 space-y-2.5 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-slate-400">Account Name</span>
-            <span class="font-semibold text-white">${dummyAcct.accountName}</span>
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-slate-400">${method === "Bank Transfer" ? "Account Number" : "GCash Number"}</span>
-            <span class="font-mono font-semibold text-sky-300">${dummyAcct.accountNumber}</span>
-          </div>
-          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
-            <span class="text-slate-400">Room &amp; Stay</span>
-            <span class="text-slate-200">Room ${room.roomNumber} (${checkIn} → ${checkOut}, ${nights}n)</span>
-          </div>
-          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
-            <span class="text-xs font-semibold text-slate-300">30% Deposit to Pay</span>
-            <span class="text-lg font-mono font-bold text-emerald-400">${fmtMoney(currency, depositPaid)}</span>
-          </div>
-        </div>
-
-        <form id="test-pay-confirm-form" class="space-y-3">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Test Reference Number (Optional)</label>
-            <input id="tp-ref" type="text" value="${initialRef}" placeholder="TEST-REF-${Math.floor(100000 + Math.random() * 900000)}"
-              class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs font-mono text-white focus:outline-none focus:border-sky-400" />
-          </div>
-          <p class="text-[11px] text-slate-400">
-            Simulation only: no real money is transferred. Click <strong>Pay &amp; Confirm</strong> to record the 30% deposit and lock your reservation.
-          </p>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" id="cancel-test-pay-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">Cancel</button>
-            <button type="submit" id="confirm-test-pay-btn" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold cursor-pointer">
-              Pay ${fmtMoney(currency, depositPaid)} &amp; Confirm
-            </button>
-          </div>
-        </form>
-      </div>
-    `);
-
-    document.getElementById("close-test-pay-modal").onclick = () => helpers.closeModal();
-    document.getElementById("cancel-test-pay-modal").onclick = () => helpers.closeModal();
-
-    document.getElementById("test-pay-confirm-form").onsubmit = async (ev) => {
-      ev.preventDefault();
-      const confirmBtn = document.getElementById("confirm-test-pay-btn");
-      if (confirmBtn) confirmBtn.disabled = true;
-
-      if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
-        helpers.closeModal();
-        alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
-        refreshAvailableRoomsForDates();
+    try {
+      const checkIn = document.getElementById("gb-in").value;
+      const checkOut = document.getElementById("gb-out").value;
+      const roomId = document.getElementById("gb-room").value;
+      const room = currentAvailableRooms.find((r) => r.id === roomId) || rooms.find((r) => r.id === roomId);
+      if (!room) {
+        isSubmittingForm = false;
+        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
         return;
       }
 
-      const finalRef = document.getElementById("tp-ref")?.value.trim() || `TEST-${Date.now().toString().slice(-6)}`;
-      const nowIso = new Date().toISOString();
-      const receiptNo = "DEP-" + Math.floor(100000 + Math.random() * 900000);
+      const currentToday = getLocalDateStr(0);
+      if (!checkIn || !checkOut || checkIn < currentToday || checkOut <= checkIn) {
+        alert("Please select a valid check-in date (today or later) and a check-out date after check-in.");
+        refreshAvailableRoomsForDates();
+        isSubmittingForm = false;
+        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        return;
+      }
 
-      const createdBooking = await createRecord("bookings", {
-        roomId: room.id,
-        roomNumber: room.roomNumber,
-        roomType: room.subTier || room.type,
-        guestName,
-        guestUsername: user.username,
-        guestPhone,
-        guestEmail,
-        notes,
+      if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
+        alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
+        refreshAvailableRoomsForDates();
+        isSubmittingForm = false;
+        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        return;
+      }
+
+      const nights = computeStayNights(checkIn, checkOut);
+      const roomSubtotal = Math.round(Number(room.rate || 0) * nights * 100) / 100;
+      const guestName = document.getElementById("gb-name").value.trim();
+      const guestPhone = document.getElementById("gb-phone").value.trim();
+      const guestEmail = document.getElementById("gb-email").value.trim();
+      const notes = document.getElementById("gb-notes").value.trim();
+      const method = document.getElementById("gb-pay-method")?.value || "GCash / E-Wallet";
+      const initialRef = document.getElementById("gb-ref")?.value.trim() || "";
+
+      const calc = calculateBillBreakdown({
+        grossSubtotal: roomSubtotal,
+        taxRate,
         isPwdSenior: false,
-        pwdSeniorDiscount: 0,
-        checkIn,
-        checkOut,
-        nights,
-        roomSubtotal,
-        totalAmount: calc.totalBill,
-        depositPaid,
-        amountPaid: depositPaid,
-        depositMethod: method,
-        depositReference: finalRef,
-        paymentStatus: "deposit_paid",
-        status: "reserved"
+        amountPaid: 0
       });
 
-      if (createdBooking && !bookings.some((b) => b.id === createdBooking.id)) {
-        bookings.push(createdBooking);
-      }
-      refreshAvailableRoomsForDates();
+      const depositPaid = Math.round(calc.totalBill * 0.3 * 100) / 100;
+      const dummyAcct = DUMMY_PAYMENT_ACCOUNTS[method] || DUMMY_PAYMENT_ACCOUNTS["GCash / E-Wallet"];
 
-      await createRecord("payments", {
-        receiptNo,
-        bookingId: createdBooking?.id || "",
-        roomNumber: room.roomNumber,
-        guestName,
-        paymentType: "30% Online Deposit (Test)",
-        subtotal: roomSubtotal,
-        tax: calc.tax,
-        totalPaid: depositPaid,
-        method,
-        referenceNo: finalRef,
-        dummyAccountName: dummyAcct.accountName,
-        dummyAccountNumber: dummyAcct.accountNumber,
-        processedBy: guestName,
-        processedUsername: user.username,
-        processedRole: "Hotel Guest",
-        paidAt: nowIso
-      });
+      helpers.openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                Test Payment Sandbox
+              </span>
+              <h3 class="text-base font-bold text-white mt-1">Simulated ${dummyAcct.providerLabel} Deposit</h3>
+            </div>
+            <button type="button" id="close-test-pay-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
 
-      await createRecord("audit_logs", {
-        action: "Paid 30% Online Deposit (Test)",
-        target: `Room ${room.roomNumber} (${guestName})`,
-        details: `${receiptNo} • ${fmtMoney(currency, depositPaid)} via ${method} (${dummyAcct.accountName} / ${dummyAcct.accountNumber}, Ref: ${finalRef}) • ${checkIn} → ${checkOut}`,
-        actorName: guestName,
-        actorUsername: user.username,
-        actorRole: "Hotel Guest",
-        createdAt: nowIso
-      });
+          <div class="p-4 rounded-xl bg-obsidian border border-slate-800 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">Account Name</span>
+              <span class="font-semibold text-white">${dummyAcct.accountName}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">${method === "Bank Transfer" ? "Account Number" : "GCash Number"}</span>
+              <span class="font-mono font-semibold text-sky-300">${dummyAcct.accountNumber}</span>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+              <span class="text-slate-400">Room &amp; Stay</span>
+              <span class="text-slate-200">Room ${room.roomNumber} (${checkIn} → ${checkOut}, ${nights}n)</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">30% Deposit to Pay</span>
+              <span class="font-mono text-sm font-bold text-emerald-400">${fmtMoney(currency, depositPaid)}</span>
+            </div>
+          </div>
 
-      if (checkIn <= today && room.status === "available") {
-        await updateRecord("rooms", room.id, { status: "reserved" });
-      }
+          <form id="test-pay-confirm-form" class="space-y-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Test Reference Number (Optional)</label>
+              <input id="tp-ref" type="text" value="${initialRef || `TEST-REF-${Date.now().toString().slice(-6)}`}"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs font-mono text-white focus:outline-none focus:border-sky-400" />
+            </div>
+            <p class="text-[11px] text-slate-400">
+              Simulation only: no real money is transferred. Click <strong class="text-slate-200">Pay &amp; Confirm</strong> to record the 30% deposit and lock your reservation.
+            </p>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cancel-test-pay-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">Cancel</button>
+              <button type="submit" id="confirm-test-pay-btn" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer">
+                Pay ${fmtMoney(currency, depositPaid)} &amp; Confirm
+              </button>
+            </div>
+          </form>
+        </div>
+      `);
 
-      helpers.closeModal();
-      alert(`Test deposit of ${fmtMoney(currency, depositPaid)} recorded for Room ${room.roomNumber} (${checkIn} → ${checkOut}).`);
-    };
+      const closeModalAndUnlock = () => {
+        isSubmittingForm = false;
+        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        helpers.closeModal();
+      };
+
+      document.getElementById("close-test-pay-modal").onclick = closeModalAndUnlock;
+      document.getElementById("cancel-test-pay-modal").onclick = closeModalAndUnlock;
+
+      let isConfirmingPayment = false;
+
+      document.getElementById("test-pay-confirm-form").onsubmit = async (ev) => {
+        ev.preventDefault();
+        if (isConfirmingPayment) return;
+        isConfirmingPayment = true;
+
+        const confirmBtn = document.getElementById("confirm-test-pay-btn");
+        const cancelBtn = document.getElementById("cancel-test-pay-modal");
+        if (confirmBtn) {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = "Confirming...";
+        }
+        if (cancelBtn) cancelBtn.disabled = true;
+
+        try {
+          if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
+            closeModalAndUnlock();
+            alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
+            refreshAvailableRoomsForDates();
+            return;
+          }
+
+          const nowMs = Date.now();
+          const lastBookMs = Number(sessionStorage.getItem("last_guest_booking_ms") || 0);
+          if (nowMs - lastBookMs < BOOKING_COOLDOWN_MS) {
+            const waitSec = Math.ceil((BOOKING_COOLDOWN_MS - (nowMs - lastBookMs)) / 1000);
+            alert(`Please wait ${waitSec}s before making another reservation.`);
+            isConfirmingPayment = false;
+            if (confirmBtn) {
+              confirmBtn.disabled = false;
+              confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid)} & Confirm`;
+            }
+            if (cancelBtn) cancelBtn.disabled = false;
+            return;
+          }
+          sessionStorage.setItem("last_guest_booking_ms", String(nowMs));
+
+          const finalRef = document.getElementById("tp-ref")?.value.trim() || `TEST-${Date.now().toString().slice(-6)}`;
+          const nowIso = new Date().toISOString();
+          const receiptNo = "DEP-" + Math.floor(100000 + Math.random() * 900000);
+
+          const createdBooking = await createRecord("bookings", {
+            roomId: room.id,
+            roomNumber: room.roomNumber,
+            roomType: room.subTier || room.type,
+            guestName,
+            guestUsername: user.username,
+            guestPhone,
+            guestEmail,
+            notes,
+            isPwdSenior: false,
+            pwdSeniorDiscount: 0,
+            checkIn,
+            checkOut,
+            nights,
+            roomSubtotal,
+            totalAmount: calc.totalBill,
+            depositPaid,
+            amountPaid: depositPaid,
+            depositMethod: method,
+            depositReference: finalRef,
+            paymentStatus: "deposit_paid",
+            status: "reserved"
+          });
+
+          if (createdBooking && !bookings.some((b) => b.id === createdBooking.id)) {
+            bookings.push(createdBooking);
+          }
+          refreshAvailableRoomsForDates();
+
+          await createRecord("payments", {
+            receiptNo,
+            bookingId: createdBooking?.id || "",
+            roomNumber: room.roomNumber,
+            guestName,
+            paymentType: "30% Online Deposit (Test)",
+            subtotal: roomSubtotal,
+            tax: calc.tax,
+            totalPaid: depositPaid,
+            method,
+            referenceNo: finalRef,
+            dummyAccountName: dummyAcct.accountName,
+            dummyAccountNumber: dummyAcct.accountNumber,
+            processedBy: guestName,
+            processedUsername: user.username,
+            processedRole: "Hotel Guest",
+            paidAt: nowIso
+          });
+
+          await createRecord("audit_logs", {
+            action: "Paid 30% Online Deposit (Test)",
+            target: `Room ${room.roomNumber} (${guestName})`,
+            details: `${receiptNo} • ${fmtMoney(currency, depositPaid)} via ${method} (${dummyAcct.accountName} / ${dummyAcct.accountNumber}, Ref: ${finalRef}) • ${checkIn} → ${checkOut}`,
+            actorName: guestName,
+            actorUsername: user.username,
+            actorRole: "Hotel Guest",
+            createdAt: nowIso
+          });
+
+          if (checkIn <= today && room.status === "available") {
+            await updateRecord("rooms", room.id, { status: "reserved" });
+          }
+
+          closeModalAndUnlock();
+          alert(`Test deposit of ${fmtMoney(currency, depositPaid)} recorded for Room ${room.roomNumber} (${checkIn} → ${checkOut}).`);
+        } catch (err) {
+          console.error("Booking error:", err);
+          isConfirmingPayment = false;
+          if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid)} & Confirm`;
+          }
+          if (cancelBtn) cancelBtn.disabled = false;
+          alert(err?.message || "Failed to record reservation. Please try again.");
+        }
+      };
+    } catch (outerErr) {
+      isSubmittingForm = false;
+      if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+      console.error(outerErr);
+    }
   };
 }
