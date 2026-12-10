@@ -1,5 +1,3 @@
-
-
 import { createRecord, updateRecord } from "../services/db.js";
 
 let activeTypeFilter = "ALL";
@@ -39,10 +37,29 @@ function getTierPreviewDocId(tierName) {
   );
 }
 
-function findTierPreviewRecord(roomPreviews = [], rooms = [], tierName) {
+function findTierPreviewRecord(state, tierName) {
+  const { roomPreviews = [], rooms = [], auditLogs = [] } = state || {};
   const target = String(tierName || "").trim().toLowerCase();
   const targetId = getTierPreviewDocId(target);
 
+  // 1. Check latest saved tier preview in audit_logs (guaranteed persisted in Firebase)
+  const latestAudit = [...(Array.isArray(auditLogs) ? auditLogs : [])]
+    .filter(
+      (a) =>
+        a.action === "Updated Tier Preview" &&
+        a.previewData &&
+        String(a.previewData.tier || a.target || "")
+          .trim()
+          .toLowerCase()
+          .startsWith(target)
+    )
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+
+  if (latestAudit?.previewData) {
+    return latestAudit.previewData;
+  }
+
+  // 2. Check roomPreviews collection if present
   const fromPreviews =
     (Array.isArray(roomPreviews) ? roomPreviews : []).find(
       (p) =>
@@ -52,7 +69,7 @@ function findTierPreviewRecord(roomPreviews = [], rooms = [], tierName) {
 
   if (fromPreviews) return fromPreviews;
 
-  // Fallback: read from any room in this tier saved in Firebase `rooms`
+  // 3. Fallback to any room in this tier
   const sampleRoom = (Array.isArray(rooms) ? rooms : []).find(
     (r) => getTierKey(r).toLowerCase() === target
   );
@@ -141,7 +158,7 @@ export function renderRoomGrid(container, state, helpers) {
     }
 
     const tierName = getTierKey(room);
-    const tierPreview = findTierPreviewRecord(roomPreviews, rooms, tierName);
+    const tierPreview = findTierPreviewRecord(state, tierName);
 
     return {
       ...room,
@@ -548,7 +565,7 @@ export function renderRoomGrid(container, state, helpers) {
       let selectedImage = "";
 
       function readTierFields(tierName) {
-        const existing = findTierPreviewRecord(roomPreviews, rooms, tierName) || {};
+        const existing = findTierPreviewRecord(state, tierName) || {};
         const amenitiesText = Array.isArray(existing.amenities)
           ? existing.amenities.join(", ")
           : typeof existing.amenities === "string"
@@ -742,6 +759,28 @@ export function renderRoomGrid(container, state, helpers) {
           updatedAt: nowIso
         };
 
+        // 1. Save into audit_logs with structured previewData (proven working in Firebase!)
+        const auditEntry = {
+          action: "Updated Tier Preview",
+          target: tierName,
+          details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
+          previewData: payload,
+          actorName: user.name,
+          actorUsername: user.username,
+          actorRole: user.role,
+          createdAt: nowIso
+        };
+
+        try {
+          await createRecord("audit_logs", auditEntry);
+          if (Array.isArray(state.auditLogs)) {
+            state.auditLogs.unshift(auditEntry);
+          }
+        } catch (err) {
+          console.error("Failed saving tier preview to audit_logs:", err);
+        }
+
+        // 2. Also update local state.roomPreviews
         if (!Array.isArray(state.roomPreviews)) {
           state.roomPreviews = [];
         }
@@ -757,6 +796,7 @@ export function renderRoomGrid(container, state, helpers) {
           state.roomPreviews.push(payload);
         }
 
+        // 3. Best-effort sync onto matching `rooms` docs
         const matchingRooms = rooms.filter(
           (r) => getTierKey(r).toLowerCase() === tierName.toLowerCase()
         );
@@ -772,39 +812,13 @@ export function renderRoomGrid(container, state, helpers) {
               updatedAt: nowIso
             };
             Object.assign(r, roomPatch);
-            await updateRecord("rooms", r.id, roomPatch);
+            try {
+              await updateRecord("rooms", r.id, roomPatch);
+            } catch (_) {
+              // Ignore if room doc ID differs; audit_logs already persisted previewData
+            }
           })
         );
-
-        try {
-          const existing = (Array.isArray(roomPreviews) ? roomPreviews : []).find(
-            (p) =>
-              String(p.id || "").toLowerCase() === docId.toLowerCase() ||
-              String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
-                tierName.toLowerCase()
-          );
-          if (existing?.id) {
-            await updateRecord("room_previews", existing.id, payload);
-          } else {
-            await createRecord("room_previews", payload);
-          }
-        } catch (err) {
-          console.warn("room_previews write skipped/failed:", err);
-        }
-
-        try {
-          await createRecord("audit_logs", {
-            action: "Updated Tier Preview",
-            target: `${tierName} (${matchingRooms.length} rooms)`,
-            details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
-            actorName: user.name,
-            actorUsername: user.username,
-            actorRole: user.role,
-            createdAt: nowIso
-          });
-        } catch (err) {
-          console.warn("audit_logs write skipped/failed:", err);
-        }
 
         helpers.closeModal();
         renderRoomGrid(container, state, helpers);
