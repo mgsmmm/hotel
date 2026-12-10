@@ -8,6 +8,14 @@ const ROLE_LABELS = {
   guest: "Hotel Guest"
 };
 
+const CHARGE_CATEGORY_LABELS = {
+  food_beverage: "Food & Beverage / Room Service",
+  minibar: "Minibar",
+  laundry: "Laundry & Pressing",
+  extra_bed: "Extra Bed / Towels",
+  damage_fee: "Incident / Damage Fee"
+};
+
 export function renderBillingPos(container, state, helpers, params = {}) {
   const { user, rooms = [], bookings = [], folioItems = [], settings = [] } = state;
   const currency = settings[0]?.currency || "₱";
@@ -97,13 +105,13 @@ export function renderBillingPos(container, state, helpers, params = {}) {
             </div>
             <div>
               <label class="block text-xs text-slate-400 mb-1">Item Description</label>
-              <input id="pos-desc" required placeholder="e.g. Club Sandwich + Iced Tea" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <input id="pos-desc" required maxlength="100" placeholder="e.g. Club Sandwich + Iced Tea" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
             <div>
               <label class="block text-xs text-slate-400 mb-1">Amount (${currency})</label>
               <input id="pos-amount" type="number" min="1" step="0.01" required placeholder="350" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
-            <button type="submit" ${!selectedBooking ? "disabled" : ""}
+            <button type="submit" id="pos-submit-btn" ${!selectedBooking ? "disabled" : ""}
               class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer">
               Post Charge to Folio
             </button>
@@ -166,7 +174,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                               <span class="font-mono font-semibold text-white">${currency}${Number(f.amount).toLocaleString()}</span>
                               ${
                                 !f.voided
-                                  ? `<button data-void-item="${f.id}" class="text-[11px] text-rose-400 hover:underline cursor-pointer">Void</button>`
+                                  ? `<button type="button" data-void-item="${f.id}" class="text-[11px] text-rose-400 hover:underline cursor-pointer">Void</button>`
                                   : `<span class="text-[10px] text-rose-400">VOID</span>`
                               }
                             </div>
@@ -208,7 +216,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                   paidSoFar > 0
                     ? `
                       <div class="flex justify-between text-sky-400 font-medium">
-                        <span>Less: Paid at Check-In</span>
+                        <span>Less: Paid at Check-In / Deposit</span>
                         <span>-${currency}${paidSoFar.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                       </div>
                       <div class="flex justify-between text-sm font-bold text-emerald-400 pt-1.5 border-t border-slate-800/80">
@@ -230,8 +238,8 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                     <option value="Bank Transfer">Bank Transfer</option>
                   </select>
                 </div>
-                <button type="submit"
-                  class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer shadow-lg shadow-emerald-500/20">
+                <button type="submit" id="settle-submit-btn"
+                  class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer shadow-lg shadow-emerald-500/20">
                   Settle Bill & Check Out Guest
                 </button>
               </form>
@@ -246,51 +254,88 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     sel.onchange = () => helpers.navigateTo("billingPos", { bookingId: sel.value });
   }
 
+  let isPostingCharge = false;
+  let voidingItemId = null;
+  let isSettlingBill = false;
+
   const posForm = document.getElementById("pos-charge-form");
   if (posForm && selectedBooking) {
     posForm.onsubmit = async (e) => {
       e.preventDefault();
-      const desc = document.getElementById("pos-desc").value.trim();
-      const amount = Number(document.getElementById("pos-amount").value);
-      const category = document.getElementById("pos-cat").value;
-      const roleLabel = ROLE_LABELS[user.role] || user.role;
+      if (isPostingCharge) return;
+      isPostingCharge = true;
 
-      await createRecord("folio_items", {
-        bookingId: selectedBooking.id,
-        roomNumber: selectedBooking.roomNumber,
-        description: desc,
-        amount,
-        category,
-        addedBy: user.name,
-        addedByRole: roleLabel,
-        voided: false,
-        createdAt: new Date().toISOString()
-      });
+      const posBtn = document.getElementById("pos-submit-btn");
+      if (posBtn) {
+        posBtn.disabled = true;
+        posBtn.textContent = "Posting...";
+      }
 
-      await createRecord("audit_logs", {
-        action: "Posted Charge",
-        target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
-        details: `${desc} — ${currency}${amount.toLocaleString()}`,
-        actorName: user.name,
-        actorUsername: user.username,
-        actorRole: roleLabel,
-        createdAt: new Date().toISOString()
-      });
+      try {
+        const desc = document.getElementById("pos-desc").value.trim();
+        const amount = Number(document.getElementById("pos-amount").value);
+        const category = document.getElementById("pos-cat").value;
+        const categoryLabel = CHARGE_CATEGORY_LABELS[category] || category;
+        const roleLabel = ROLE_LABELS[user.role] || user.role;
+
+        if (!desc || !Number.isFinite(amount) || amount <= 0) {
+          alert("Please enter a valid description and positive amount.");
+          return;
+        }
+
+        await createRecord("folio_items", {
+          bookingId: selectedBooking.id,
+          roomNumber: selectedBooking.roomNumber,
+          description: desc,
+          amount,
+          category,
+          addedBy: user.name,
+          addedByRole: roleLabel,
+          voided: false,
+          createdAt: new Date().toISOString()
+        });
+
+        await createRecord("audit_logs", {
+          action: "Posted Charge",
+          target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
+          details: `${categoryLabel}: ${desc} — ${currency}${amount.toLocaleString()}`,
+          actorName: user.name,
+          actorUsername: user.username,
+          actorRole: roleLabel,
+          createdAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error("Failed to post charge:", err);
+        alert(err?.message || "Failed to post charge.");
+      } finally {
+        isPostingCharge = false;
+        if (posBtn) {
+          posBtn.disabled = !selectedBooking;
+          posBtn.textContent = "Post Charge to Folio";
+        }
+      }
     };
   }
 
   container.querySelectorAll("[data-void-item]").forEach((btn) => {
     btn.onclick = async () => {
-      const targetItem = items.find((x) => x.id === btn.dataset.voidItem);
-      const roleLabel = ROLE_LABELS[user.role] || user.role;
+      const itemId = btn.dataset.voidItem;
+      if (!itemId || voidingItemId === itemId || isSettlingBill) return;
+      voidingItemId = itemId;
+      btn.disabled = true;
+      btn.textContent = "Voiding...";
 
-      await updateRecord("folio_items", btn.dataset.voidItem, {
-        voided: true,
-        voidedBy: user.name,
-        voidedByRole: roleLabel
-      });
+      try {
+        const targetItem = items.find((x) => x.id === itemId);
+        if (!targetItem || targetItem.voided) return;
+        const roleLabel = ROLE_LABELS[user.role] || user.role;
 
-      if (targetItem) {
+        await updateRecord("folio_items", itemId, {
+          voided: true,
+          voidedBy: user.name,
+          voidedByRole: roleLabel
+        });
+
         await createRecord("audit_logs", {
           action: "Voided Charge",
           target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
@@ -300,6 +345,13 @@ export function renderBillingPos(container, state, helpers, params = {}) {
           actorRole: roleLabel,
           createdAt: new Date().toISOString()
         });
+      } catch (err) {
+        console.error("Failed to void item:", err);
+        alert(err?.message || "Failed to void charge.");
+        btn.disabled = false;
+        btn.textContent = "Void";
+      } finally {
+        if (voidingItemId === itemId) voidingItemId = null;
       }
     };
   });
@@ -308,84 +360,115 @@ export function renderBillingPos(container, state, helpers, params = {}) {
   if (settleForm && selectedBooking) {
     settleForm.onsubmit = async (e) => {
       e.preventDefault();
-      const method = document.getElementById("pay-method").value;
-      const receiptNo = "OR-" + Math.floor(100000 + Math.random() * 900000);
-      const roleLabel = ROLE_LABELS[user.role] || user.role;
-      const nowIso = new Date().toISOString();
+      if (isSettlingBill) return;
+      isSettlingBill = true;
 
-      await createRecord("payments", {
-        receiptNo,
-        bookingId: selectedBooking.id,
-        roomNumber: selectedBooking.roomNumber,
-        guestName: selectedBooking.guestName,
-        isPwdSenior,
-        pwdSeniorDiscount,
-        paymentType: paidSoFar > 0 ? "Final Balance Settlement" : "Full Check-Out Payment",
-        subtotal,
-        tax,
-        totalPaid: balanceDue,
-        method,
-        processedBy: user.name,
-        processedUsername: user.username,
-        processedRole: roleLabel,
-        paidAt: nowIso
-      });
-
-      await createRecord("audit_logs", {
-        action: "Settled Payment & Check-Out",
-        target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
-        details: `${receiptNo} • ${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })} via ${method}`,
-        actorName: user.name,
-        actorUsername: user.username,
-        actorRole: roleLabel,
-        createdAt: nowIso
-      });
-
-      await updateRecord("bookings", selectedBooking.id, {
-        status: "checked_out",
-        amountPaid: grandTotal,
-        paymentStatus: "paid",
-        checkedOutBy: user.name,
-        checkedOutAt: nowIso
-      });
-
-      if (selectedBooking.roomId) {
-        await updateRecord("rooms", selectedBooking.roomId, {
-          status: "dirty",
-          rush: true,
-          updatedBy: user.name
-        });
+      const settleBtn = document.getElementById("settle-submit-btn");
+      if (settleBtn) {
+        settleBtn.disabled = true;
+        settleBtn.textContent = "Settling & Checking Out...";
       }
 
-      helpers.openModal(`
-        <div class="text-center space-y-3">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-300 text-xl font-bold">✓</div>
-          <h3 class="text-lg font-bold text-white">Payment Settled & Checked Out</h3>
-          <p class="text-xs text-slate-400">Official Receipt: <span class="font-mono text-sky-300">${receiptNo}</span></p>
-          <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
-            <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
-            <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
-            ${
-              isPwdSenior
-                ? `<p><span class="text-slate-400">PWD / Senior Discount (20%):</span> <strong class="text-violet-300">-${currency}${pwdSeniorDiscount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
-                : ""
-            }
-            <p><span class="text-slate-400">100% of Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
-            ${
-              paidSoFar > 0
-                ? `<p><span class="text-slate-400">Paid at Check-In:</span> <strong class="text-sky-300">-${currency}${paidSoFar.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
-                : ""
-            }
-            <p><span class="text-slate-400">Balance Settled Now:</span> <strong class="text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
-            <p><span class="text-slate-400">Processed By:</span> <strong class="text-sky-300">${user.name}</strong> <span class="text-slate-400">(${roleLabel})</span></p>
+      try {
+        const latestBooking = bookings.find((b) => b.id === selectedBooking.id) || selectedBooking;
+        if (latestBooking.status === "checked_out") {
+          alert(`Room ${selectedBooking.roomNumber} is already checked out.`);
+          helpers.navigateTo("roomGrid");
+          return;
+        }
+
+        const method = document.getElementById("pay-method").value;
+        const receiptNo = "OR-" + Math.floor(100000 + Math.random() * 900000);
+        const roleLabel = ROLE_LABELS[user.role] || user.role;
+        const nowIso = new Date().toISOString();
+        const paymentType = paidSoFar > 0 ? "Final Balance Settlement" : "Full Check-Out Payment";
+        const addOnSummary = activeCharges.length > 0 ? ` + ${activeCharges.length} folio item(s)` : "";
+        const paymentDescription = `${paymentType} for Room ${selectedBooking.roomNumber} (${selectedBooking.checkIn} → ${selectedBooking.checkOut})${addOnSummary}`;
+
+        await createRecord("payments", {
+          receiptNo,
+          bookingId: selectedBooking.id,
+          roomNumber: selectedBooking.roomNumber,
+          guestName: selectedBooking.guestName,
+          isPwdSenior,
+          pwdSeniorDiscount,
+          paymentType,
+          paymentSource: "Front Desk / POS Checkout",
+          description: paymentDescription,
+          subtotal,
+          tax,
+          totalPaid: balanceDue,
+          method,
+          processedBy: user.name,
+          processedUsername: user.username,
+          processedRole: roleLabel,
+          paidAt: nowIso
+        });
+
+        await createRecord("audit_logs", {
+          action: "Settled Payment & Check-Out",
+          target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
+          details: `${receiptNo} • ${paymentType} • ${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })} via ${method}`,
+          actorName: user.name,
+          actorUsername: user.username,
+          actorRole: roleLabel,
+          createdAt: nowIso
+        });
+
+        await updateRecord("bookings", selectedBooking.id, {
+          status: "checked_out",
+          amountPaid: grandTotal,
+          paymentStatus: "paid",
+          checkedOutBy: user.name,
+          checkedOutAt: nowIso
+        });
+
+        if (selectedBooking.roomId) {
+          await updateRecord("rooms", selectedBooking.roomId, {
+            status: "dirty",
+            rush: true,
+            updatedBy: user.name
+          });
+        }
+
+        helpers.openModal(`
+          <div class="text-center space-y-3">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-300 text-xl font-bold">✓</div>
+            <h3 class="text-lg font-bold text-white">Payment Settled & Checked Out</h3>
+            <p class="text-xs text-slate-400">Official Receipt: <span class="font-mono text-sky-300">${receiptNo}</span></p>
+            <div class="p-4 rounded-xl bg-obsidian border border-slate-800 text-left text-xs space-y-1.5">
+              <p><span class="text-slate-400">Guest:</span> <strong class="text-white">${selectedBooking.guestName}</strong></p>
+              <p><span class="text-slate-400">Room:</span> <strong class="text-white">Room ${selectedBooking.roomNumber}</strong> (Moved to Housekeeping Rush Queue)</p>
+              ${
+                isPwdSenior
+                  ? `<p><span class="text-slate-400">PWD / Senior Discount (20%):</span> <strong class="text-violet-300">-${currency}${pwdSeniorDiscount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
+                  : ""
+              }
+              <p><span class="text-slate-400">100% of Bill:</span> <strong class="text-white">${currency}${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>
+              ${
+                paidSoFar > 0
+                  ? `<p><span class="text-slate-400">Paid at Check-In / Deposit:</span> <strong class="text-sky-300">-${currency}${paidSoFar.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p>`
+                  : ""
+              }
+              <p><span class="text-slate-400">Balance Settled Now:</span> <strong class="text-emerald-400">${currency}${balanceDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (${method})</p>
+              <p><span class="text-slate-400">Processed By:</span> <strong class="text-sky-300">${user.name}</strong> <span class="text-slate-400">(${roleLabel})</span></p>
+            </div>
+            <button id="close-receipt-modal" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Done</button>
           </div>
-          <button id="close-receipt-modal" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs cursor-pointer">Done</button>
-        </div>
-      `);
-      document.getElementById("close-receipt-modal").onclick = () => {
-        helpers.closeModal();
-        helpers.navigateTo("roomGrid");
-      };
+        `);
+        document.getElementById("close-receipt-modal").onclick = () => {
+          helpers.closeModal();
+          helpers.navigateTo("roomGrid");
+        };
+      } catch (err) {
+        console.error("Failed to settle bill:", err);
+        isSettlingBill = false;
+        if (settleBtn) {
+          settleBtn.disabled = false;
+          settleBtn.textContent = "Settle Bill & Check Out Guest";
+        }
+        alert(err?.message || "Failed to settle bill and check out guest.");
+      }
     };
   }
 }
