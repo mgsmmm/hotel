@@ -91,11 +91,20 @@
           Sign In
         </button>
 
-        <div class="text-center pt-1">
-          <button type="button" onclick="window.openGuestPasswordReset()"
-            class="text-xs text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
-            Forgot password? (verify via gmail or +63)
-          </button>
+        <div class="text-center pt-1 space-y-1.5">
+          <div>
+            <button type="button" onclick="window.openGuestPasswordReset()"
+              class="text-xs text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+              Forgot password? (verify via gmail or +63)
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            By signing in, you acknowledge our
+            <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
+              class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+              Privacy Policy
+            </button>.
+          </p>
         </div>
       </form>
 
@@ -137,6 +146,19 @@
             </button>
           </div>
         </div>
+
+        <label class="flex items-start gap-2 pt-0.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+          <input id="signup-privacy" type="checkbox"
+            class="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500 cursor-pointer" />
+          <span>
+            I agree to the
+            <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
+              class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+              Privacy Policy
+            </button>
+            and consent to the processing of my account and booking details.
+          </span>
+        </label>
 
         <p id="signup-error" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
 
@@ -308,6 +330,6 @@
     });
   </script>
 
-  <script type="module" src="js/app.js?v=14"></script>
+  <script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>
