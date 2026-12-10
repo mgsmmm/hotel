@@ -1,3 +1,5 @@
+
+
 import { createRecord, updateRecord } from "../services/db.js";
 
 let activeTypeFilter = "ALL";
@@ -37,15 +39,33 @@ function getTierPreviewDocId(tierName) {
   );
 }
 
-function findTierPreviewRecord(roomPreviews = [], tierName) {
+function findTierPreviewRecord(roomPreviews = [], rooms = [], tierName) {
   const target = String(tierName || "").trim().toLowerCase();
-  return (
-    roomPreviews.find(
+  const targetId = getTierPreviewDocId(target);
+
+  const fromPreviews =
+    (Array.isArray(roomPreviews) ? roomPreviews : []).find(
       (p) =>
-        String(p.id || "").toLowerCase() === getTierPreviewDocId(target) ||
+        String(p.id || "").toLowerCase() === targetId ||
         String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target
-    ) || null
+    ) || null;
+
+  if (fromPreviews) return fromPreviews;
+
+  // Fallback: read from any room in this tier saved in Firebase `rooms`
+  const sampleRoom = (Array.isArray(rooms) ? rooms : []).find(
+    (r) => getTierKey(r).toLowerCase() === target
   );
+  if (!sampleRoom) return null;
+
+  return {
+    tier: tierName,
+    imageUrl: sampleRoom.imageUrl || sampleRoom.image || "",
+    specs: sampleRoom.customSpecs || "",
+    description: sampleRoom.description || "",
+    amenities: sampleRoom.customAmenities || [],
+    badge: sampleRoom.customBadge || ""
+  };
 }
 
 function compressImageFileToDataUrl(file, maxWidth = 900, quality = 0.78) {
@@ -121,7 +141,7 @@ export function renderRoomGrid(container, state, helpers) {
     }
 
     const tierName = getTierKey(room);
-    const tierPreview = findTierPreviewRecord(roomPreviews, tierName);
+    const tierPreview = findTierPreviewRecord(roomPreviews, rooms, tierName);
 
     return {
       ...room,
@@ -176,11 +196,10 @@ export function renderRoomGrid(container, state, helpers) {
     }))
   ];
 
-  // Dynamically build the tier list from actual rooms + saved roomPreviews
   const roomDerivedTiers = Array.from(
     new Set([
       ...rooms.map((r) => getTierKey(r)).filter(Boolean),
-      ...roomPreviews
+      ...(Array.isArray(roomPreviews) ? roomPreviews : [])
         .map((p) => String(p.tier || p.subTier || p.type || "").trim())
         .filter(Boolean)
     ])
@@ -529,7 +548,7 @@ export function renderRoomGrid(container, state, helpers) {
       let selectedImage = "";
 
       function readTierFields(tierName) {
-        const existing = findTierPreviewRecord(roomPreviews, tierName) || {};
+        const existing = findTierPreviewRecord(roomPreviews, rooms, tierName) || {};
         const amenitiesText = Array.isArray(existing.amenities)
           ? existing.amenities.join(", ")
           : typeof existing.amenities === "string"
@@ -554,7 +573,7 @@ export function renderRoomGrid(container, state, helpers) {
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
               <h3 class="text-base font-bold text-white">Edit Tier Preview</h3>
-              <p class="text-xs text-slate-400">Applies to all rooms in the selected tier (${allTiers.length} tiers available)</p>
+              <p class="text-xs text-slate-400">Saves permanently to Firebase for all rooms in the selected tier (${allTiers.length} tiers)</p>
             </div>
             <button type="button" id="close-tier-prev-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
@@ -625,7 +644,7 @@ export function renderRoomGrid(container, state, helpers) {
 
             <div class="flex justify-end gap-2 pt-2">
               <button type="button" id="cancel-tier-prev-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Save Tier Preview</button>
+              <button type="submit" id="save-tier-prev-btn" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Save Tier Preview</button>
             </div>
           </form>
         </div>
@@ -693,6 +712,12 @@ export function renderRoomGrid(container, state, helpers) {
 
       document.getElementById("tier-preview-form").onsubmit = async (e) => {
         e.preventDefault();
+        const saveBtn = document.getElementById("save-tier-prev-btn");
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+        }
+
         const tierName = (tierSelect?.value || selectedTier || "Standard Room").trim();
         const docId = getTierPreviewDocId(tierName);
         const specs = specsInput?.value.trim() || "";
@@ -709,6 +734,7 @@ export function renderRoomGrid(container, state, helpers) {
           id: docId,
           tier: tierName,
           imageUrl: finalImage,
+          image: finalImage,
           specs,
           description,
           amenities,
@@ -716,24 +742,72 @@ export function renderRoomGrid(container, state, helpers) {
           updatedAt: nowIso
         };
 
-        const existing = findTierPreviewRecord(roomPreviews, tierName);
-        if (existing?.id) {
-          await updateRecord("room_previews", existing.id, payload);
+        if (!Array.isArray(state.roomPreviews)) {
+          state.roomPreviews = [];
+        }
+        const localIdx = state.roomPreviews.findIndex(
+          (p) =>
+            String(p.id || "").toLowerCase() === docId.toLowerCase() ||
+            String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
+              tierName.toLowerCase()
+        );
+        if (localIdx >= 0) {
+          state.roomPreviews[localIdx] = { ...state.roomPreviews[localIdx], ...payload };
         } else {
-          await createRecord("room_previews", payload);
+          state.roomPreviews.push(payload);
         }
 
-        await createRecord("audit_logs", {
-          action: "Updated Tier Preview",
-          target: tierName,
-          details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
-          actorName: user.name,
-          actorUsername: user.username,
-          actorRole: user.role,
-          createdAt: nowIso
-        });
+        const matchingRooms = rooms.filter(
+          (r) => getTierKey(r).toLowerCase() === tierName.toLowerCase()
+        );
+        await Promise.all(
+          matchingRooms.map(async (r) => {
+            const roomPatch = {
+              imageUrl: finalImage,
+              image: finalImage,
+              customSpecs: specs,
+              description,
+              customAmenities: amenities,
+              customBadge: badge,
+              updatedAt: nowIso
+            };
+            Object.assign(r, roomPatch);
+            await updateRecord("rooms", r.id, roomPatch);
+          })
+        );
+
+        try {
+          const existing = (Array.isArray(roomPreviews) ? roomPreviews : []).find(
+            (p) =>
+              String(p.id || "").toLowerCase() === docId.toLowerCase() ||
+              String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
+                tierName.toLowerCase()
+          );
+          if (existing?.id) {
+            await updateRecord("room_previews", existing.id, payload);
+          } else {
+            await createRecord("room_previews", payload);
+          }
+        } catch (err) {
+          console.warn("room_previews write skipped/failed:", err);
+        }
+
+        try {
+          await createRecord("audit_logs", {
+            action: "Updated Tier Preview",
+            target: `${tierName} (${matchingRooms.length} rooms)`,
+            details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
+            actorName: user.name,
+            actorUsername: user.username,
+            actorRole: user.role,
+            createdAt: nowIso
+          });
+        } catch (err) {
+          console.warn("audit_logs write skipped/failed:", err);
+        }
 
         helpers.closeModal();
+        renderRoomGrid(container, state, helpers);
       };
     };
   });
