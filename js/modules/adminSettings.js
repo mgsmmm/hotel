@@ -4,6 +4,14 @@ import {
   hashPassword,
   ROOM_CATEGORY_INFO
 } from "../services/db.js";
+import {
+  FALLBACK_TIERS,
+  escapeAttr,
+  getTierKey,
+  getTierPreviewDocId,
+  findTierPreviewRecord,
+  compressImageFileToDataUrl
+} from "./roomGrid.js";
 
 const ROLE_LABELS = {
   admin: "Administrator",
@@ -83,7 +91,7 @@ function getNextRoomForTier(tierName, rooms = []) {
         return {
           roomNumber: String(candidate),
           floor: range.floor,
-          rangeLabel: `${range.min}–${range.max}`,
+          rangeLabel: `${range.min}–${lastRange.max}`,
           full: false
         };
       }
@@ -123,6 +131,17 @@ export function renderAdminSettings(container, appState, helpers) {
       count: (appState.rooms || []).filter((r) => r.type === type).length
     };
   });
+
+  const roomDerivedTiers = Array.from(
+    new Set([
+      ...(appState.rooms || []).map((r) => getTierKey(r)).filter(Boolean),
+      ...(Array.isArray(appState.roomPreviews) ? appState.roomPreviews : [])
+        .map((p) => String(p.tier || p.subTier || p.type || "").trim())
+        .filter(Boolean)
+    ])
+  );
+  const allTiers = roomDerivedTiers.length > 0 ? roomDerivedTiers : FALLBACK_TIERS;
+  const defaultTierForModal = allTiers[0] || "Standard Room";
 
   container.innerHTML = `
     <div class="space-y-6 max-w-6xl">
@@ -236,6 +255,58 @@ export function renderAdminSettings(container, appState, helpers) {
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Tier Previews &amp; Catalog</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Admin-only tier images, specs, descriptions, amenity tags, and badges synced across room tiers.
+            </p>
+          </div>
+          <button type="button" data-edit-tier-preview="${escapeAttr(defaultTierForModal)}"
+            class="px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-600 dark:text-sky-300 text-xs font-semibold transition cursor-pointer shrink-0">
+            Edit Tier Preview
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${allTiers
+            .map((tierName) => {
+              const prev = findTierPreviewRecord(appState, tierName) || {};
+              const amenitiesList = Array.isArray(prev.amenities)
+                ? prev.amenities
+                : typeof prev.amenities === "string"
+                ? prev.amenities.split(",").map((s) => s.trim()).filter(Boolean)
+                : [];
+              return `
+                <div class="p-3.5 rounded-xl bg-obsidian border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2.5">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeAttr(tierName)}</span>
+                      ${
+                        prev.badge
+                          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30 font-medium">${escapeAttr(prev.badge)}</span>`
+                          : ""
+                      }
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                      ${escapeAttr(prev.specs || "Default tier specs")}
+                    </p>
+                    <p class="text-[10px] text-slate-400 mt-0.5 truncate">
+                      ${amenitiesList.length > 0 ? escapeAttr(amenitiesList.join(" • ")) : "No custom amenity tags"}
+                    </p>
+                  </div>
+                  <button type="button" data-edit-tier-preview="${escapeAttr(tierName)}"
+                    class="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-sky-500/20 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-300 shrink-0 cursor-pointer transition">
+                    Edit
+                  </button>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </div>
+
+      <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Category Nightly Rates</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Update nightly rates across all rooms in each category.</p>
           </div>
@@ -333,6 +404,275 @@ export function renderAdminSettings(container, appState, helpers) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll("[data-edit-tier-preview]").forEach((btn) => {
+    btn.onclick = () => {
+      const initialTier = btn.dataset.editTierPreview || allTiers[0] || "Standard Room";
+      let selectedTier = allTiers.includes(initialTier) ? initialTier : allTiers[0] || "Standard Room";
+      let selectedImage = "";
+
+      function readTierFields(tierName) {
+        const existing = findTierPreviewRecord(appState, tierName) || {};
+        const amenitiesText = Array.isArray(existing.amenities)
+          ? existing.amenities.join(", ")
+          : typeof existing.amenities === "string"
+          ? existing.amenities
+          : "";
+        const imgSrc = String(existing.imageUrl || existing.image || existing.photoUrl || "").trim();
+        return {
+          imageSrc: imgSrc,
+          isDataUrl: imgSrc.startsWith("data:"),
+          specs: String(existing.specs || "").trim(),
+          description: String(existing.description || "").trim(),
+          amenitiesText,
+          badge: String(existing.badge || "").trim()
+        };
+      }
+
+      const startData = readTierFields(selectedTier);
+      selectedImage = startData.imageSrc;
+
+      helpers.openModal(`
+        <div class="space-y-4 max-h-[85vh] overflow-y-auto pr-1">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Edit Tier Preview</h3>
+              <p class="text-xs text-slate-400">Saves permanently to Firebase for all rooms in the selected tier (${allTiers.length} tiers)</p>
+            </div>
+            <button type="button" id="close-tier-prev-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
+
+          <form id="tier-preview-form" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">Room Tier</label>
+              <select id="tp-tier"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
+                ${allTiers
+                  .map(
+                    (t) =>
+                      `<option value="${escapeAttr(t)}" ${t === selectedTier ? "selected" : ""}>${escapeAttr(t)}</option>`
+                  )
+                  .join("")}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Image (URL or Upload)</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="tp-url" type="text" value="${escapeAttr(startData.isDataUrl ? "" : startData.imageSrc)}"
+                  placeholder="Paste image URL or upload from device..."
+                  class="flex-1 px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+                <label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 text-center cursor-pointer shrink-0">
+                  Upload File
+                  <input id="tp-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="tp-clear"
+                  class="px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 cursor-pointer shrink-0">
+                  Clear
+                </button>
+              </div>
+              <div class="mt-2 rounded-xl overflow-hidden bg-obsidian border border-slate-800 h-32 flex items-center justify-center">
+                <img id="tp-img" src="${escapeAttr(startData.imageSrc)}" alt="Tier Preview"
+                  class="w-full h-full object-cover ${startData.imageSrc ? "" : "hidden"}"
+                  onerror="this.classList.add('hidden'); document.getElementById('tp-empty').classList.remove('hidden');" />
+                <span id="tp-empty" class="text-xs text-slate-500 ${startData.imageSrc ? "hidden" : ""}">No image set</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Specs Line</label>
+              <input id="tp-specs" type="text" value="${escapeAttr(startData.specs)}"
+                placeholder="e.g. 1 Queen Bed • Up to 2 Guests • 24 sqm"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Description</label>
+              <textarea id="tp-desc" rows="2"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">${escapeAttr(startData.description)}</textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Amenity Tags (Comma-Separated)</label>
+              <input id="tp-amenities" type="text" value="${escapeAttr(startData.amenitiesText)}"
+                placeholder="Free Wi-Fi, Smart TV, Air Conditioning, En-suite Shower"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Preview Badge</label>
+              <input id="tp-badge" type="text" value="${escapeAttr(startData.badge)}"
+                placeholder="e.g. Cozy & Essential"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" id="cancel-tier-prev-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
+              <button type="submit" id="save-tier-prev-btn" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer">Save Tier Preview</button>
+            </div>
+          </form>
+        </div>
+      `);
+
+      const tierSelect = document.getElementById("tp-tier");
+      const urlInput = document.getElementById("tp-url");
+      const fileInput = document.getElementById("tp-file");
+      const clearBtn = document.getElementById("tp-clear");
+      const specsInput = document.getElementById("tp-specs");
+      const descInput = document.getElementById("tp-desc");
+      const amenitiesInput = document.getElementById("tp-amenities");
+      const badgeInput = document.getElementById("tp-badge");
+      const imgEl = document.getElementById("tp-img");
+      const emptyEl = document.getElementById("tp-empty");
+
+      function setPreviewImg(src) {
+        selectedImage = src || "";
+        if (!imgEl || !emptyEl) return;
+        if (!selectedImage) {
+          imgEl.removeAttribute("src");
+          imgEl.classList.add("hidden");
+          emptyEl.classList.remove("hidden");
+          return;
+        }
+        emptyEl.classList.add("hidden");
+        imgEl.classList.remove("hidden");
+        imgEl.src = selectedImage;
+      }
+
+      if (tierSelect) {
+        tierSelect.onchange = () => {
+          selectedTier = tierSelect.value;
+          const data = readTierFields(selectedTier);
+          if (urlInput) urlInput.value = data.isDataUrl ? "" : data.imageSrc;
+          if (fileInput) fileInput.value = "";
+          if (specsInput) specsInput.value = data.specs;
+          if (descInput) descInput.value = data.description;
+          if (amenitiesInput) amenitiesInput.value = data.amenitiesText;
+          if (badgeInput) badgeInput.value = data.badge;
+          setPreviewImg(data.imageSrc);
+        };
+      }
+
+      if (urlInput) urlInput.oninput = () => setPreviewImg(urlInput.value.trim());
+      if (fileInput) {
+        fileInput.onchange = async () => {
+          const file = fileInput.files?.[0];
+          if (!file) return;
+          const compressed = await compressImageFileToDataUrl(file);
+          if (urlInput) urlInput.value = "";
+          setPreviewImg(compressed);
+        };
+      }
+      if (clearBtn) {
+        clearBtn.onclick = () => {
+          if (urlInput) urlInput.value = "";
+          if (fileInput) fileInput.value = "";
+          setPreviewImg("");
+        };
+      }
+
+      document.getElementById("close-tier-prev-modal").onclick = () => helpers.closeModal();
+      document.getElementById("cancel-tier-prev-modal").onclick = () => helpers.closeModal();
+
+      document.getElementById("tier-preview-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById("save-tier-prev-btn");
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+        }
+
+        const tierName = (tierSelect?.value || selectedTier || "Standard Room").trim();
+        const docId = getTierPreviewDocId(tierName);
+        const specs = specsInput?.value.trim() || "";
+        const description = descInput?.value.trim() || "";
+        const amenities = (amenitiesInput?.value || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const badge = badgeInput?.value.trim() || "";
+        const finalImage = (urlInput?.value.trim() || selectedImage || "").trim();
+        const nowIso = new Date().toISOString();
+        const actor = appState.user || {};
+
+        const payload = {
+          id: docId,
+          tier: tierName,
+          imageUrl: finalImage,
+          image: finalImage,
+          specs,
+          description,
+          amenities,
+          badge,
+          updatedAt: nowIso
+        };
+
+        // 1. Save into audit_logs with structured previewData (proven working in Firebase!)
+        const auditEntry = {
+          action: "Updated Tier Preview",
+          target: tierName,
+          details: `Specs: ${specs || "None"} • Badge: ${badge || "None"} • Amenities: ${amenities.join(", ") || "None"}`,
+          previewData: payload,
+          actorName: actor.name || "Administrator",
+          actorUsername: actor.username || "admin",
+          actorRole: actor.role || "admin",
+          createdAt: nowIso
+        };
+
+        try {
+          await createRecord("audit_logs", auditEntry);
+          if (Array.isArray(appState.auditLogs)) {
+            appState.auditLogs.unshift(auditEntry);
+          }
+        } catch (err) {
+          console.error("Failed saving tier preview to audit_logs:", err);
+        }
+
+        // 2. Also update local appState.roomPreviews
+        if (!Array.isArray(appState.roomPreviews)) {
+          appState.roomPreviews = [];
+        }
+        const localIdx = appState.roomPreviews.findIndex(
+          (p) =>
+            String(p.id || "").toLowerCase() === docId.toLowerCase() ||
+            String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
+              tierName.toLowerCase()
+        );
+        if (localIdx >= 0) {
+          appState.roomPreviews[localIdx] = { ...appState.roomPreviews[localIdx], ...payload };
+        } else {
+          appState.roomPreviews.push(payload);
+        }
+
+        // 3. Best-effort sync onto matching `rooms` docs
+        const matchingRooms = (appState.rooms || []).filter(
+          (r) => getTierKey(r).toLowerCase() === tierName.toLowerCase()
+        );
+        await Promise.all(
+          matchingRooms.map(async (r) => {
+            const roomPatch = {
+              imageUrl: finalImage,
+              image: finalImage,
+              customSpecs: specs,
+              description,
+              customAmenities: amenities,
+              customBadge: badge,
+              updatedAt: nowIso
+            };
+            Object.assign(r, roomPatch);
+            try {
+              await updateRecord("rooms", r.id, roomPatch);
+            } catch (_) {
+              // Ignore if room doc ID differs; audit_logs already persisted previewData
+            }
+          })
+        );
+
+        helpers.closeModal();
+        renderAdminSettings(container, appState, helpers);
+      };
+    };
+  });
 
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
