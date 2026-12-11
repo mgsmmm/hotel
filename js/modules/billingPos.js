@@ -69,9 +69,9 @@ export function renderBillingPos(container, state, helpers, params = {}) {
   });
 
   container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-5 space-y-5">
-        <div class="bg-panel border border-slate-800 rounded-2xl p-5">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 flex flex-col gap-5 min-h-0 lg:overflow-y-auto">
+        <div class="bg-panel border border-slate-800 rounded-2xl p-5 shrink-0">
           <h3 class="text-base font-bold text-white mb-1">Active Guest Billing</h3>
           <p class="text-xs text-slate-400 mb-3">Select an occupied room to post charges or settle bill</p>
           <select id="folio-booking-select" class="w-full px-3 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
@@ -88,7 +88,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
           </select>
         </div>
 
-        <div class="bg-panel border border-slate-800 rounded-2xl p-5">
+        <div class="bg-panel border border-slate-800 rounded-2xl p-5 shrink-0">
           <h3 class="text-base font-bold text-white mb-1">Add Incidental / POS Charge</h3>
           <p class="text-xs text-slate-400 mb-4">Post room service, minibar, laundry, or damage fees</p>
 
@@ -119,12 +119,12 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         </div>
       </div>
 
-      <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6">
+      <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6 flex flex-col min-h-[340px] lg:min-h-0">
         ${
           !selectedBooking
-            ? `<div class="py-16 text-center text-sm text-slate-400">Check in a guest first to generate an active billing folio.</div>`
+            ? `<div class="flex-1 flex items-center justify-center text-center text-sm text-slate-400">Check in a guest first to generate an active billing folio.</div>`
             : `
-              <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
+              <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800 shrink-0">
                 <div>
                   <span class="text-[11px] uppercase tracking-wider text-sky-400 font-semibold">Statement of Account</span>
                   <div class="flex items-center gap-2 flex-wrap mt-0.5">
@@ -145,7 +145,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                 </div>
               </div>
 
-              <div class="my-4 space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div class="my-4 space-y-2 flex-1 min-h-0 overflow-y-auto pr-1">
                 ${
                   baseRoomSubtotal > 0
                     ? `
@@ -185,7 +185,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                 }
               </div>
 
-              <div class="border-t border-slate-800 pt-4 space-y-1.5 text-xs">
+              <div class="border-t border-slate-800 pt-4 space-y-1.5 text-xs shrink-0">
                 <div class="flex justify-between text-slate-400">
                   <span>Gross Subtotal</span>
                   <span>${currency}${grossSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
@@ -228,7 +228,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                 }
               </div>
 
-              <form id="settle-form" class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <form id="settle-form" class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div class="flex items-center gap-2">
                   <label class="text-xs text-slate-400">Payment Method:</label>
                   <select id="pay-method" class="px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
