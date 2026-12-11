@@ -41,8 +41,8 @@ export function renderReservations(container, state, helpers) {
   const activeBookings = bookings.filter((b) => b.status !== "checked_out");
 
   container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 h-fit">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="bg-panel border border-slate-800 rounded-2xl p-5 lg:overflow-y-auto min-h-0">
         <h3 class="text-base font-bold text-white mb-1">New Reservation</h3>
         <p class="text-xs text-slate-400 mb-4">Select dates & room. Front desk applies PWD/Senior discount and collects payment upon check-in.</p>
 
@@ -116,9 +116,9 @@ export function renderReservations(container, state, helpers) {
         </form>
       </div>
 
-      <div class="lg:col-span-2 bg-panel border border-slate-800 rounded-2xl p-5">
-        <h3 class="text-base font-bold text-white mb-4">Active & Upcoming Bookings</h3>
-        <div class="overflow-x-auto">
+      <div class="lg:col-span-2 bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col min-h-[360px] lg:min-h-0">
+        <h3 class="text-base font-bold text-white mb-4 shrink-0">Active & Upcoming Bookings</h3>
+        <div class="flex-1 min-h-0 overflow-auto">
           <table class="w-full text-left text-xs">
             <thead>
               <tr class="border-b border-slate-800 text-slate-400">
@@ -132,7 +132,7 @@ export function renderReservations(container, state, helpers) {
             <tbody class="divide-y divide-slate-800/70">
               ${
                 activeBookings.length === 0
-                  ? `<tr><td colspan="5" class="py-8 text-center text-slate-500">No active or upcoming bookings right now.</td></tr>`
+                  ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No active or upcoming bookings right now.</td></tr>`
                   : activeBookings
                       .map((b) => {
                         const room = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
