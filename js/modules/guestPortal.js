@@ -13,6 +13,13 @@ const DUMMY_PAYMENT_ACCOUNTS = {
   }
 };
 
+const DEFAULT_TIER_SUGGESTIONS = {
+  standard: "Good for 1–2 persons — ideal for solo travelers or couples.",
+  deluxe: "Spacious room with extra comfort — great for 2–3 guests.",
+  suite: "Premium stay with extra lounge space — suited for couples or executive stays.",
+  family: "Good for families or traveling with kids — roomy layout for group stays."
+};
+
 // Anti-spam cooldown between rapid submissions (10 seconds)
 const BOOKING_COOLDOWN_MS = 10000;
 
@@ -31,14 +38,38 @@ function getTierSlug(tierName) {
     .replace(/^_|_$/g, "");
 }
 
-function getTierPreviewRecord(room, state = {}) {
-  if (!room) return null;
-  const { roomPreviews = [], auditLogs = [] } = state;
-  const tierName = String(room.subTier || room.type || "").trim();
-  const target = tierName.toLowerCase();
-  const targetSlug = getTierSlug(tierName);
+function getRoomTierName(room) {
+  return String(room?.subTier || room?.type || "Standard").trim() || "Standard";
+}
 
-  // 1. Latest saved tier preview from auditLogs (live-synced from Firebase)
+function getDefaultTierSuggestion(tierName) {
+  const lower = String(tierName || "").toLowerCase();
+  if (DEFAULT_TIER_SUGGESTIONS[lower]) return DEFAULT_TIER_SUGGESTIONS[lower];
+  if (lower.includes("family") || lower.includes("kid")) return DEFAULT_TIER_SUGGESTIONS.family;
+  if (lower.includes("suite")) return DEFAULT_TIER_SUGGESTIONS.suite;
+  if (lower.includes("deluxe")) return DEFAULT_TIER_SUGGESTIONS.deluxe;
+  if (lower.includes("standard")) return DEFAULT_TIER_SUGGESTIONS.standard;
+  return `Available ${tierName || "room"} tier options for your selected stay dates.`;
+}
+
+function getTierPreviewRecordByName(tierName, state = {}) {
+  const { roomPreviews = [], auditLogs = [], settings = [] } = state;
+  const cleanTier = String(tierName || "").trim();
+  if (!cleanTier) return null;
+
+  const target = cleanTier.toLowerCase();
+  const targetSlug = getTierSlug(cleanTier);
+
+  // 1. Check settings.tierDescriptions if saved there
+  const settingsMap = settings[0]?.tierDescriptions;
+  let settingsSuggestion = "";
+  if (settingsMap && typeof settingsMap === "object") {
+    settingsSuggestion = String(
+      settingsMap[cleanTier] ?? settingsMap[target] ?? settingsMap[targetSlug] ?? ""
+    ).trim();
+  }
+
+  // 2. Latest saved tier preview from auditLogs (live-synced from Firebase)
   const latestAudit = [...(Array.isArray(auditLogs) ? auditLogs : [])]
     .filter(
       (a) =>
@@ -51,18 +82,41 @@ function getTierPreviewRecord(room, state = {}) {
     )
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
 
-  if (latestAudit?.previewData) {
-    return latestAudit.previewData;
-  }
-
-  // 2. Check roomPreviews collection if present
-  return (
+  const previewRec =
     (Array.isArray(roomPreviews) ? roomPreviews : []).find(
       (p) =>
         (targetSlug && String(p.id || "").toLowerCase() === targetSlug) ||
         (target && String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target)
-    ) || null
-  );
+    ) || null;
+
+  const merged = {
+    ...(previewRec || {}),
+    ...(latestAudit?.previewData || {})
+  };
+
+  const suggestion = String(
+    merged.tierSuggestion ??
+      merged.suggestion ??
+      merged.shortDescription ??
+      settingsSuggestion ??
+      ""
+  ).trim();
+
+  return {
+    ...merged,
+    tierSuggestion: suggestion || getDefaultTierSuggestion(cleanTier)
+  };
+}
+
+function getTierSuggestionText(tierName, state = {}) {
+  if (!String(tierName || "").trim()) return "";
+  const rec = getTierPreviewRecordByName(tierName, state);
+  return rec?.tierSuggestion || getDefaultTierSuggestion(tierName);
+}
+
+function getTierPreviewRecord(room, state = {}) {
+  if (!room) return null;
+  return getTierPreviewRecordByName(getRoomTierName(room), state);
 }
 
 function getRoomPreview(room, state = {}) {
@@ -72,10 +126,12 @@ function getRoomPreview(room, state = {}) {
       badge: "",
       specs: "",
       description: "",
+      tierSuggestion: "",
       amenities: []
     };
   }
 
+  const tierName = getRoomTierName(room);
   const tierRec = getTierPreviewRecord(room, state) || {};
   const rawAmenities = tierRec.amenities ?? room.customAmenities ?? [];
   const amenities = Array.isArray(rawAmenities)
@@ -91,22 +147,33 @@ function getRoomPreview(room, state = {}) {
     badge: String(tierRec.badge ?? room.customBadge ?? "").trim(),
     specs: String(tierRec.specs ?? room.customSpecs ?? "").trim(),
     description: String(tierRec.description ?? room.description ?? "").trim(),
+    tierSuggestion: String(tierRec.tierSuggestion ?? getDefaultTierSuggestion(tierName)).trim(),
     amenities
   };
 }
 
-function buildRightPreviewCardHtml(room, currency, state = {}) {
+function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
   if (!room) {
+    const tierNote = selectedTier
+      ? `No available rooms in the ${selectedTier} tier for your selected dates.`
+      : "Pick a room tier on the left first, then choose an available room to see its full preview.";
+
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
-        <h3 class="text-base font-bold text-white">Room Category Preview</h3>
-        <p class="text-xs text-slate-400 mt-1">No rooms available for your chosen check-in and check-out dates.</p>
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Category Preview</p>
+        <h3 class="text-base font-bold text-white mt-0.5">${selectedTier ? `${selectedTier} Tier` : "Select a Tier First"}</h3>
+        <p class="text-xs text-slate-400 mt-1">${tierNote}</p>
+        ${
+          selectedTier
+            ? `<p class="text-xs text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-3">${getTierSuggestionText(selectedTier, state)}</p>`
+            : ""
+        }
       </div>
     `;
   }
 
   const preview = getRoomPreview(room, state);
-  const title = room.subTier || room.type || "";
+  const title = getRoomTierName(room);
 
   return `
     <div class="bg-panel border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -150,6 +217,7 @@ function buildRightPreviewCardHtml(room, currency, state = {}) {
               </span>
             </div>
 
+            ${preview.tierSuggestion ? `<p class="text-xs text-sky-300/90 mt-1.5 font-medium">${preview.tierSuggestion}</p>` : ""}
             ${preview.specs ? `<p class="text-xs text-slate-400 mt-1">${preview.specs}</p>` : ""}
             ${preview.description ? `<p class="text-xs text-slate-300 mt-2 leading-relaxed">${preview.description}</p>` : ""}
           </div>
@@ -258,6 +326,19 @@ export function calculateBillBreakdown({
   };
 }
 
+function groupRoomsByTier(availableRooms = []) {
+  const map = new Map();
+  availableRooms.forEach((r) => {
+    const tier = getRoomTierName(r);
+    if (!map.has(tier)) map.set(tier, []);
+    map.get(tier).push(r);
+  });
+  return Array.from(map.entries()).map(([tier, list]) => {
+    const minRate = Math.min(...list.map((x) => Number(x.rate || 0)));
+    return { tier, rooms: list, minRate };
+  });
+}
+
 export function renderGuestPortal(container, state, helpers) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -270,7 +351,7 @@ export function renderGuestPortal(container, state, helpers) {
     .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
-  const initialPreview = getRoomPreview(initialAvailableRooms[0], state);
+  const initialTiers = groupRoomsByTier(initialAvailableRooms);
 
   const myBookings = bookings.filter(
     (b) =>
@@ -307,23 +388,31 @@ export function renderGuestPortal(container, state, helpers) {
           </div>
 
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">2. Available Rooms & Tier</label>
-            <select id="gb-room" required
-              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">2. Select Tier</label>
+            <select id="gb-tier" required ${initialTiers.length === 0 ? "disabled" : ""}
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 text-sm text-white focus:outline-none focus:border-sky-400">
               ${
-                initialAvailableRooms.length === 0
-                  ? `<option value="">No rooms available for selected dates</option>`
-                  : initialAvailableRooms
+                initialTiers.length === 0
+                  ? `<option value="">No room tiers available for selected dates</option>`
+                  : `<option value="">-- Choose a room tier first --</option>` +
+                    initialTiers
                       .map(
-                        (r) =>
-                          `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+                        (t) =>
+                          `<option value="${t.tier}">${t.tier} (${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night)</option>`
                       )
                       .join("")
               }
             </select>
-            <p id="selected-room-desc" class="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2 ${initialPreview.description ? "" : "hidden"}">
-              ${initialPreview.description || ""}
-            </p>
+            <p id="selected-tier-desc" class="hidden text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/20 rounded-lg p-2.5 mt-2"></p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">3. Select Room</label>
+            <select id="gb-room" required disabled
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm text-white focus:outline-none focus:border-sky-400">
+              <option value="">Select a tier first to view available rooms</option>
+            </select>
+            <p id="selected-room-desc" class="hidden text-[11px] text-slate-300 bg-obsidian border border-slate-800 rounded-lg p-2.5 mt-2"></p>
           </div>
 
           <div>
@@ -393,7 +482,7 @@ export function renderGuestPortal(container, state, helpers) {
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
 
-          <button type="submit" id="gb-submit-btn" ${initialAvailableRooms.length === 0 ? "disabled" : ""}
+          <button type="submit" id="gb-submit-btn" disabled
             class="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
             Proceed to 30% Online Deposit
           </button>
@@ -402,7 +491,7 @@ export function renderGuestPortal(container, state, helpers) {
 
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(initialAvailableRooms[0], currency, state)}
+          ${buildRightPreviewCardHtml(null, "", currency, state)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -413,7 +502,7 @@ export function renderGuestPortal(container, state, helpers) {
             myBookings.length === 0
               ? `<div class="py-10 px-4 rounded-xl bg-obsidian/60 border border-dashed border-slate-800 text-center">
                   <p class="text-sm font-medium text-slate-300">No active reservations yet</p>
-                  <p class="text-xs text-slate-500 mt-1">Select your dates and room on the left to reserve your stay with a 30% online deposit.</p>
+                  <p class="text-xs text-slate-500 mt-1">Select your dates, tier, and room on the left to reserve your stay with a 30% online deposit.</p>
                 </div>`
               : myBookings
                   .map((b) => {
@@ -526,6 +615,8 @@ export function renderGuestPortal(container, state, helpers) {
     </div>
   `;
 
+  const tierSelect = document.getElementById("gb-tier");
+  const tierDescEl = document.getElementById("selected-tier-desc");
   const roomSelect = document.getElementById("gb-room");
   const descPreview = document.getElementById("selected-room-desc");
   const rightPreview = document.getElementById("right-room-preview");
@@ -535,10 +626,24 @@ export function renderGuestPortal(container, state, helpers) {
   const submitBtn = document.getElementById("gb-submit-btn");
 
   let currentAvailableRooms = [...initialAvailableRooms];
+  let currentTierRooms = [];
   let isSubmittingForm = false;
 
   function getSelectedRoom() {
-    return currentAvailableRooms.find((r) => r.id === roomSelect?.value) || currentAvailableRooms[0] || null;
+    if (!tierSelect?.value || roomSelect?.disabled || !roomSelect?.value) return null;
+    return currentTierRooms.find((r) => r.id === roomSelect.value) || null;
+  }
+
+  function syncTierSuggestion(tierName) {
+    if (!tierDescEl) return;
+    const cleanTier = String(tierName || "").trim();
+    if (!cleanTier) {
+      tierDescEl.textContent = "";
+      tierDescEl.classList.add("hidden");
+      return;
+    }
+    tierDescEl.textContent = getTierSuggestionText(cleanTier, state);
+    tierDescEl.classList.remove("hidden");
   }
 
   function syncRoomDescription(room) {
@@ -576,7 +681,55 @@ export function renderGuestPortal(container, state, helpers) {
     if (totalEl) totalEl.textContent = fmtMoney(currency, calc.totalBill);
     if (depositEl) depositEl.textContent = fmtMoney(currency, depositAmount);
     if (balanceEl) balanceEl.textContent = fmtMoney(currency, estBalance);
-    if (submitBtn) submitBtn.disabled = isSubmittingForm || currentAvailableRooms.length === 0;
+    if (submitBtn) submitBtn.disabled = isSubmittingForm || !selected;
+  }
+
+  function rebuildRoomOptionsForTier(preferredRoomId = "") {
+    const selectedTier = String(tierSelect?.value || "").trim();
+    syncTierSuggestion(selectedTier);
+
+    if (!selectedTier) {
+      currentTierRooms = [];
+      if (roomSelect) {
+        roomSelect.disabled = true;
+        roomSelect.innerHTML = `<option value="">Select a tier first to view available rooms</option>`;
+      }
+      syncRoomDescription(null);
+      if (rightPreview) {
+        rightPreview.innerHTML = buildRightPreviewCardHtml(null, "", currency, state);
+      }
+      updateSummary();
+      return;
+    }
+
+    currentTierRooms = currentAvailableRooms.filter((r) => getRoomTierName(r) === selectedTier);
+
+    if (roomSelect) {
+      if (currentTierRooms.length === 0) {
+        roomSelect.disabled = true;
+        roomSelect.innerHTML = `<option value="">No rooms available in ${selectedTier} tier</option>`;
+      } else {
+        roomSelect.disabled = false;
+        roomSelect.innerHTML =
+          `<option value="">-- Choose an available room --</option>` +
+          currentTierRooms
+            .map(
+              (r) =>
+                `<option value="${r.id}">Room ${r.roomNumber} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+            )
+            .join("");
+        if (preferredRoomId && currentTierRooms.some((r) => r.id === preferredRoomId)) {
+          roomSelect.value = preferredRoomId;
+        }
+      }
+    }
+
+    const activeRoom = getSelectedRoom();
+    syncRoomDescription(activeRoom);
+    if (rightPreview) {
+      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, selectedTier, currency, state);
+    }
+    updateSummary();
   }
 
   function refreshAvailableRoomsForDates() {
@@ -596,7 +749,9 @@ export function renderGuestPortal(container, state, helpers) {
       }
     }
 
-    const previousRoomId = roomSelect?.value;
+    const previousTier = tierSelect?.value || "";
+    const previousRoomId = roomSelect?.value || "";
+
     currentAvailableRooms = [...rooms]
       .filter((r) => isRoomAvailableForDates(r, bookings, inInput?.value, outInput?.value))
       .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
@@ -605,28 +760,38 @@ export function renderGuestPortal(container, state, helpers) {
       availCountEl.textContent = `${currentAvailableRooms.length} rooms available`;
     }
 
-    if (roomSelect) {
-      if (currentAvailableRooms.length === 0) {
-        roomSelect.innerHTML = `<option value="">No rooms available for selected dates</option>`;
+    const tiers = groupRoomsByTier(currentAvailableRooms);
+
+    if (tierSelect) {
+      if (tiers.length === 0) {
+        tierSelect.disabled = true;
+        tierSelect.value = "";
+        tierSelect.innerHTML = `<option value="">No room tiers available for selected dates</option>`;
       } else {
-        roomSelect.innerHTML = currentAvailableRooms
-          .map(
-            (r) =>
-              `<option value="${r.id}">Room ${r.roomNumber} — ${r.subTier || r.type} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
-          )
-          .join("");
-        if (currentAvailableRooms.some((r) => r.id === previousRoomId)) {
-          roomSelect.value = previousRoomId;
+        tierSelect.disabled = false;
+        tierSelect.innerHTML =
+          `<option value="">-- Choose a room tier first --</option>` +
+          tiers
+            .map(
+              (t) =>
+                `<option value="${t.tier}">${t.tier} (${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night)</option>`
+            )
+            .join("");
+        if (previousTier && tiers.some((t) => t.tier === previousTier)) {
+          tierSelect.value = previousTier;
+        } else {
+          tierSelect.value = "";
         }
       }
     }
 
-    const activeRoom = getSelectedRoom();
-    syncRoomDescription(activeRoom);
-    if (rightPreview) {
-      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, currency, state);
-    }
-    updateSummary();
+    rebuildRoomOptionsForTier(previousRoomId);
+  }
+
+  if (tierSelect) {
+    tierSelect.onchange = () => {
+      rebuildRoomOptionsForTier("");
+    };
   }
 
   if (roomSelect) {
@@ -634,11 +799,12 @@ export function renderGuestPortal(container, state, helpers) {
       const selected = getSelectedRoom();
       syncRoomDescription(selected);
       if (rightPreview) {
-        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, currency, state);
+        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, tierSelect?.value || "", currency, state);
       }
       updateSummary();
     };
   }
+
   if (inInput) inInput.onchange = refreshAvailableRoomsForDates;
   if (outInput) outInput.onchange = refreshAvailableRoomsForDates;
   updateSummary();
@@ -652,11 +818,21 @@ export function renderGuestPortal(container, state, helpers) {
     try {
       const checkIn = document.getElementById("gb-in").value;
       const checkOut = document.getElementById("gb-out").value;
-      const roomId = document.getElementById("gb-room").value;
-      const room = currentAvailableRooms.find((r) => r.id === roomId) || rooms.find((r) => r.id === roomId);
-      if (!room) {
+      const selectedTier = document.getElementById("gb-tier")?.value || "";
+      const roomId = document.getElementById("gb-room")?.value || "";
+
+      if (!selectedTier) {
+        alert("Please select a room tier first.");
         isSubmittingForm = false;
-        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        updateSummary();
+        return;
+      }
+
+      const room = currentTierRooms.find((r) => r.id === roomId) || rooms.find((r) => r.id === roomId);
+      if (!room) {
+        alert("Please select an available room from your chosen tier.");
+        isSubmittingForm = false;
+        updateSummary();
         return;
       }
 
@@ -665,7 +841,7 @@ export function renderGuestPortal(container, state, helpers) {
         alert("Please select a valid check-in date (today or later) and a check-out date after check-in.");
         refreshAvailableRoomsForDates();
         isSubmittingForm = false;
-        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        updateSummary();
         return;
       }
 
@@ -673,7 +849,7 @@ export function renderGuestPortal(container, state, helpers) {
         alert(`Sorry, Room ${room.roomNumber} is no longer available for ${checkIn} → ${checkOut}. Please pick another room or date.`);
         refreshAvailableRoomsForDates();
         isSubmittingForm = false;
-        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        updateSummary();
         return;
       }
 
@@ -748,7 +924,7 @@ export function renderGuestPortal(container, state, helpers) {
 
       const closeModalAndUnlock = () => {
         isSubmittingForm = false;
-        if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+        updateSummary();
         helpers.closeModal();
       };
 
@@ -874,7 +1050,7 @@ export function renderGuestPortal(container, state, helpers) {
       };
     } catch (outerErr) {
       isSubmittingForm = false;
-      if (submitBtn) submitBtn.disabled = currentAvailableRooms.length === 0;
+      updateSummary();
       console.error(outerErr);
     }
   };
