@@ -192,7 +192,7 @@ export function renderRequests(container, state, helpers, params = {}) {
                             ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
                             : "bg-amber-500/15 text-amber-300 border-amber-500/30";
                         return `
-                          <tr>
+                          <tr class="align-middle">
                             <td class="py-3.5 px-3">
                               <p class="font-bold text-white">Room ${r.roomNumber}</p>
                               <p class="text-slate-400">${r.guestName}</p>
@@ -202,34 +202,38 @@ export function renderRequests(container, state, helpers, params = {}) {
                               <p class="text-slate-400 mt-0.5">${r.details}</p>
                               ${r.loggedBy ? `<p class="text-[10px] text-slate-500 mt-0.5">Logged by: ${r.loggedBy}</p>` : ""}
                             </td>
-                            <td class="py-3.5 px-3 font-mono font-semibold text-sky-300">
+                            <td class="py-3.5 px-3 font-mono font-semibold text-sky-300 whitespace-nowrap">
                               ${
                                 Number(r.amount || 0) > 0
                                   ? `${fmtMoney(currency, r.amount)}${r.billedToFolio ? ` <span class="text-[10px] text-emerald-400">(Billed)</span>` : ""}`
                                   : "Free"
                               }
                             </td>
-                            <td class="py-3.5 px-3">
-                              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold border capitalize ${badgeClass}">
+                            <td class="py-3.5 px-3 whitespace-nowrap">
+                              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border capitalize whitespace-nowrap ${badgeClass}">
                                 ${(r.status || "pending").replace("_", " ")}
                               </span>
                             </td>
-                            <td class="py-3.5 px-3 text-right space-x-1.5">
-                              ${
-                                r.status === "pending"
-                                  ? `<button type="button" data-req-progress="${r.id}"
-                                      class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-semibold cursor-pointer">
-                                      In Progress
-                                    </button>`
-                                  : ""
-                              }
+                            <td class="py-3.5 px-3 text-right">
                               ${
                                 r.status !== "completed"
-                                  ? `<button type="button" data-req-complete="${r.id}"
-                                      class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold cursor-pointer">
-                                      Complete
-                                    </button>`
-                                  : `<span class="text-[11px] text-slate-500">Handled by ${r.handledBy || "Staff"}</span>`
+                                  ? `<div class="inline-flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-1.5 p-1.5 rounded-xl bg-obsidian border border-slate-800 shadow-inner">
+                                      ${
+                                        r.status === "pending"
+                                          ? `<button type="button" data-req-progress="${r.id}"
+                                              class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer">
+                                              In Progress
+                                            </button>`
+                                          : ""
+                                      }
+                                      <button type="button" data-req-complete="${r.id}"
+                                        class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold whitespace-nowrap shadow-sm transition cursor-pointer">
+                                        Complete
+                                      </button>
+                                    </div>`
+                                  : `<div class="inline-flex items-center px-3 py-1.5 rounded-xl bg-obsidian/70 border border-slate-800/80 text-[11px] text-slate-400 whitespace-nowrap">
+                                      Handled by <strong class="text-slate-300 font-medium ml-1">${r.handledBy || "Staff"}</strong>
+                                    </div>`
                               }
                             </td>
                           </tr>
