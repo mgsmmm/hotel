@@ -24,6 +24,14 @@ function escapeAttr(str) {
     .replace(/>/g, "&gt;");
 }
 
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function getLocalDateStr(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
   const yyyy = d.getFullYear();
@@ -115,7 +123,6 @@ function getRoomPreview(room, state = {}) {
       badge: "",
       specs: "",
       description: "",
-      tierSuggestion: "",
       amenities: []
     };
   }
@@ -135,7 +142,6 @@ function getRoomPreview(room, state = {}) {
     badge: String(tierRec.badge ?? room.customBadge ?? "").trim(),
     specs: String(tierRec.specs ?? room.customSpecs ?? "").trim(),
     description: String(tierRec.description ?? room.description ?? "").trim(),
-    tierSuggestion: String(tierRec.tierSuggestion ?? "").trim(),
     amenities
   };
 }
@@ -149,8 +155,8 @@ function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
         <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Category Preview</p>
-        <h3 class="text-base font-bold text-white mt-0.5">${selectedTier ? `${selectedTier} Tier` : "Select a Tier First"}</h3>
-        <p class="text-xs text-slate-400 mt-1">${tierNote}</p>
+        <h3 class="text-base font-bold text-white mt-0.5">${selectedTier ? `${escapeHtml(selectedTier)} Tier` : "Select a Tier First"}</h3>
+        <p class="text-xs text-slate-400 mt-1">${escapeHtml(tierNote)}</p>
       </div>
     `;
   }
@@ -165,22 +171,22 @@ function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
           preview.image
             ? `<div class="md:col-span-5 relative min-h-[190px] bg-slate-900">
                 <img
-                  src="${preview.image}"
-                  alt="${title || `Room ${room.roomNumber}`} preview"
+                  src="${escapeAttr(preview.image)}"
+                  alt="${escapeAttr(title || `Room ${room.roomNumber}`)} preview"
                   onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
                   class="h-full w-full object-cover"
                 />
                 <div class="hidden h-full w-full bg-gradient-to-br from-sky-900/60 via-slate-900 to-indigo-950 flex items-center justify-center p-4 text-center">
                   <div>
-                    <p class="text-sm font-bold text-white">${title || `Room ${room.roomNumber}`}</p>
-                    ${preview.specs ? `<p class="text-[11px] text-sky-300 mt-0.5">${preview.specs}</p>` : ""}
+                    <p class="text-sm font-bold text-white">${escapeHtml(title || `Room ${room.roomNumber}`)}</p>
+                    ${preview.specs ? `<p class="text-[11px] text-sky-300 mt-0.5">${escapeHtml(preview.specs)}</p>` : ""}
                   </div>
                 </div>
 
                 ${
                   preview.badge
                     ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-950/80 text-sky-300 border border-sky-400/30 backdrop-blur-sm">
-                        ${preview.badge}
+                        ${escapeHtml(preview.badge)}
                       </span>`
                     : ""
                 }
@@ -193,15 +199,15 @@ function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
             <div class="flex items-start justify-between gap-2">
               <div>
                 <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Selected Room Preview</p>
-                <h3 class="text-base font-bold text-white mt-0.5">Room ${room.roomNumber}${title ? ` — ${title}` : ""}</h3>
+                <h3 class="text-base font-bold text-white mt-0.5">Room ${escapeHtml(room.roomNumber)}${title ? ` — ${escapeHtml(title)}` : ""}</h3>
               </div>
               <span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-xs font-bold text-sky-300 shrink-0">
                 ${currency}${Number(room.rate || 0).toLocaleString()} / night
               </span>
             </div>
 
-            ${preview.specs ? `<p class="text-xs text-slate-400 mt-1">${preview.specs}</p>` : ""}
-            ${preview.description ? `<p class="text-xs text-slate-300 mt-2 leading-relaxed">${preview.description}</p>` : ""}
+            ${preview.specs ? `<p class="text-xs text-slate-400 mt-1">${escapeHtml(preview.specs)}</p>` : ""}
+            ${preview.description ? `<p class="text-xs text-slate-300 mt-2 leading-relaxed">${escapeHtml(preview.description)}</p>` : ""}
           </div>
 
           ${
@@ -210,7 +216,7 @@ function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
                   ${preview.amenities
                     .map(
                       (item) =>
-                        `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-800 text-[10px] font-medium text-slate-300">${item}</span>`
+                        `<span class="px-2.5 py-0.5 rounded-md bg-obsidian border border-slate-800 text-[10px] font-medium text-slate-300">${escapeHtml(item)}</span>`
                     )
                     .join("")}
                 </div>`
@@ -321,6 +327,44 @@ function groupRoomsByTier(availableRooms = []) {
   });
 }
 
+function buildTierDropdownItemsHtml(tiers, selectedTier, currency, state) {
+  if (!tiers || tiers.length === 0) {
+    return `<div class="px-3.5 py-2.5 text-xs text-slate-400">No room tiers available for selected dates</div>`;
+  }
+
+  return tiers
+    .map((t) => {
+      const isSelected = t.tier === selectedTier;
+      const tierDesc = getTierSuggestionText(t.tier, state);
+      return `
+        <button
+          type="button"
+          data-tier-value="${escapeAttr(t.tier)}"
+          class="group w-full text-left px-3.5 py-2.5 transition flex flex-col gap-0.5 cursor-pointer border-b last:border-b-0 border-slate-800/70 ${
+            isSelected
+              ? "bg-sky-500/20 text-sky-300"
+              : "text-white hover:bg-sky-500/15"
+          }"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-medium">${escapeHtml(t.tier)}</span>
+            <span class="text-[11px] font-mono text-slate-400 group-hover:text-sky-300 shrink-0">
+              ${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night
+            </span>
+          </div>
+          ${
+            tierDesc
+              ? `<span class="hidden group-hover:block text-[11px] text-sky-300 leading-snug pt-0.5">
+                  ${escapeHtml(tierDesc)}
+                </span>`
+              : ""
+          }
+        </button>
+      `;
+    })
+    .join("");
+}
+
 export function renderGuestPortal(container, state, helpers) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -369,22 +413,27 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
-          <div>
+          <div class="relative" id="gb-tier-wrapper">
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">2. Select Tier</label>
-            <select id="gb-tier" required ${initialTiers.length === 0 ? "disabled" : ""}
-              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 text-sm text-white focus:outline-none focus:border-sky-400">
-              ${
-                initialTiers.length === 0
-                  ? `<option value="">No room tiers available for selected dates</option>`
-                  : `<option value="">-- Choose a room tier first --</option>` +
-                    initialTiers
-                      .map((t) => {
-                        const tierDesc = getTierSuggestionText(t.tier, state);
-                        return `<option value="${escapeAttr(t.tier)}" ${tierDesc ? `title="${escapeAttr(tierDesc)}"` : ""}>${t.tier} (${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night)</option>`;
-                      })
-                      .join("")
-              }
-            </select>
+            <input type="hidden" id="gb-tier" value="" />
+            <button
+              type="button"
+              id="gb-tier-trigger"
+              ${initialTiers.length === 0 ? "disabled" : ""}
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 text-sm text-left text-white focus:outline-none focus:border-sky-400 flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <span id="gb-tier-label" class="truncate text-slate-400">
+                ${initialTiers.length === 0 ? "No room tiers available for selected dates" : "-- Choose a room tier first --"}
+              </span>
+              <span class="text-[10px] text-slate-400 shrink-0">▼</span>
+            </button>
+
+            <div
+              id="gb-tier-menu"
+              class="hidden absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto rounded-xl bg-panel border border-slate-700 shadow-2xl z-30"
+            >
+              ${buildTierDropdownItemsHtml(initialTiers, "", currency, state)}
+            </div>
           </div>
 
           <div>
@@ -595,7 +644,11 @@ export function renderGuestPortal(container, state, helpers) {
     </div>
   `;
 
-  const tierSelect = document.getElementById("gb-tier");
+  const tierWrapper = document.getElementById("gb-tier-wrapper");
+  const tierInput = document.getElementById("gb-tier");
+  const tierTrigger = document.getElementById("gb-tier-trigger");
+  const tierLabel = document.getElementById("gb-tier-label");
+  const tierMenu = document.getElementById("gb-tier-menu");
   const roomSelect = document.getElementById("gb-room");
   const rightPreview = document.getElementById("right-room-preview");
   const availCountEl = document.getElementById("gb-avail-count");
@@ -604,23 +657,54 @@ export function renderGuestPortal(container, state, helpers) {
   const submitBtn = document.getElementById("gb-submit-btn");
 
   let currentAvailableRooms = [...initialAvailableRooms];
+  let currentTiers = [...initialTiers];
   let currentTierRooms = [];
   let isSubmittingForm = false;
 
   function getSelectedRoom() {
-    if (!tierSelect?.value || roomSelect?.disabled || !roomSelect?.value) return null;
+    if (!tierInput?.value || roomSelect?.disabled || !roomSelect?.value) return null;
     return currentTierRooms.find((r) => r.id === roomSelect.value) || null;
   }
 
-  function syncSelectHoverTitles(room) {
-    if (tierSelect) {
-      const selectedTier = String(tierSelect.value || "").trim();
-      tierSelect.title = selectedTier ? getTierSuggestionText(selectedTier, state) : "";
+  function closeTierMenu() {
+    if (tierMenu) tierMenu.classList.add("hidden");
+  }
+
+  function bindTierMenuButtons() {
+    if (!tierMenu) return;
+    tierMenu.querySelectorAll("[data-tier-value]").forEach((btn) => {
+      btn.onclick = () => {
+        const chosenTier = btn.dataset.tierValue || "";
+        if (tierInput) tierInput.value = chosenTier;
+        closeTierMenu();
+        rebuildRoomOptionsForTier("");
+      };
+    });
+  }
+
+  function syncTierTriggerDisplay() {
+    const selectedTier = String(tierInput?.value || "").trim();
+    if (tierTrigger) {
+      tierTrigger.disabled = currentTiers.length === 0;
     }
-    if (roomSelect) {
-      const roomDesc = room ? getRoomPreview(room, state).description : "";
-      const tierDesc = tierSelect?.value ? getTierSuggestionText(tierSelect.value, state) : "";
-      roomSelect.title = roomDesc || tierDesc || "";
+    if (tierLabel) {
+      if (currentTiers.length === 0) {
+        tierLabel.textContent = "No room tiers available for selected dates";
+        tierLabel.className = "truncate text-slate-400";
+      } else if (!selectedTier) {
+        tierLabel.textContent = "-- Choose a room tier first --";
+        tierLabel.className = "truncate text-slate-400";
+      } else {
+        const match = currentTiers.find((t) => t.tier === selectedTier);
+        tierLabel.textContent = match
+          ? `${match.tier} (${match.rooms.length} avail • from ${currency}${Number(match.minRate).toLocaleString()}/night)`
+          : selectedTier;
+        tierLabel.className = "truncate text-white";
+      }
+    }
+    if (tierMenu) {
+      tierMenu.innerHTML = buildTierDropdownItemsHtml(currentTiers, selectedTier, currency, state);
+      bindTierMenuButtons();
     }
   }
 
@@ -656,8 +740,8 @@ export function renderGuestPortal(container, state, helpers) {
   }
 
   function rebuildRoomOptionsForTier(preferredRoomId = "") {
-    const selectedTier = String(tierSelect?.value || "").trim();
-    const tierDesc = selectedTier ? getTierSuggestionText(selectedTier, state) : "";
+    const selectedTier = String(tierInput?.value || "").trim();
+    syncTierTriggerDisplay();
 
     if (!selectedTier) {
       currentTierRooms = [];
@@ -665,7 +749,6 @@ export function renderGuestPortal(container, state, helpers) {
         roomSelect.disabled = true;
         roomSelect.innerHTML = `<option value="">Select a tier first to view available rooms</option>`;
       }
-      syncSelectHoverTitles(null);
       if (rightPreview) {
         rightPreview.innerHTML = buildRightPreviewCardHtml(null, "", currency, state);
       }
@@ -678,16 +761,16 @@ export function renderGuestPortal(container, state, helpers) {
     if (roomSelect) {
       if (currentTierRooms.length === 0) {
         roomSelect.disabled = true;
-        roomSelect.innerHTML = `<option value="">No rooms available in ${selectedTier} tier</option>`;
+        roomSelect.innerHTML = `<option value="">No rooms available in ${escapeHtml(selectedTier)} tier</option>`;
       } else {
         roomSelect.disabled = false;
         roomSelect.innerHTML =
           `<option value="">-- Choose an available room --</option>` +
           currentTierRooms
-            .map((r) => {
-              const roomHover = getRoomPreview(r, state).description || tierDesc;
-              return `<option value="${r.id}" ${roomHover ? `title="${escapeAttr(roomHover)}"` : ""}>Room ${r.roomNumber} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`;
-            })
+            .map(
+              (r) =>
+                `<option value="${r.id}">Room ${escapeHtml(r.roomNumber)} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
+            )
             .join("");
         if (preferredRoomId && currentTierRooms.some((r) => r.id === preferredRoomId)) {
           roomSelect.value = preferredRoomId;
@@ -696,7 +779,6 @@ export function renderGuestPortal(container, state, helpers) {
     }
 
     const activeRoom = getSelectedRoom();
-    syncSelectHoverTitles(activeRoom);
     if (rightPreview) {
       rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, selectedTier, currency, state);
     }
@@ -720,7 +802,7 @@ export function renderGuestPortal(container, state, helpers) {
       }
     }
 
-    const previousTier = tierSelect?.value || "";
+    const previousTier = tierInput?.value || "";
     const previousRoomId = roomSelect?.value || "";
 
     currentAvailableRooms = [...rooms]
@@ -731,46 +813,39 @@ export function renderGuestPortal(container, state, helpers) {
       availCountEl.textContent = `${currentAvailableRooms.length} rooms available`;
     }
 
-    const tiers = groupRoomsByTier(currentAvailableRooms);
+    currentTiers = groupRoomsByTier(currentAvailableRooms);
 
-    if (tierSelect) {
-      if (tiers.length === 0) {
-        tierSelect.disabled = true;
-        tierSelect.value = "";
-        tierSelect.innerHTML = `<option value="">No room tiers available for selected dates</option>`;
+    if (tierInput) {
+      if (previousTier && currentTiers.some((t) => t.tier === previousTier)) {
+        tierInput.value = previousTier;
       } else {
-        tierSelect.disabled = false;
-        tierSelect.innerHTML =
-          `<option value="">-- Choose a room tier first --</option>` +
-          tiers
-            .map((t) => {
-              const tierDesc = getTierSuggestionText(t.tier, state);
-              return `<option value="${escapeAttr(t.tier)}" ${tierDesc ? `title="${escapeAttr(tierDesc)}"` : ""}>${t.tier} (${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night)</option>`;
-            })
-            .join("");
-        if (previousTier && tiers.some((t) => t.tier === previousTier)) {
-          tierSelect.value = previousTier;
-        } else {
-          tierSelect.value = "";
-        }
+        tierInput.value = "";
       }
     }
 
     rebuildRoomOptionsForTier(previousRoomId);
   }
 
-  if (tierSelect) {
-    tierSelect.onchange = () => {
-      rebuildRoomOptionsForTier("");
+  bindTierMenuButtons();
+
+  if (tierTrigger) {
+    tierTrigger.onclick = () => {
+      if (tierTrigger.disabled || !tierMenu) return;
+      tierMenu.classList.toggle("hidden");
     };
   }
+
+  document.addEventListener("click", (e) => {
+    if (tierWrapper && !tierWrapper.contains(e.target)) {
+      closeTierMenu();
+    }
+  });
 
   if (roomSelect) {
     roomSelect.onchange = () => {
       const selected = getSelectedRoom();
-      syncSelectHoverTitles(selected);
       if (rightPreview) {
-        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, tierSelect?.value || "", currency, state);
+        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, tierInput?.value || "", currency, state);
       }
       updateSummary();
     };
