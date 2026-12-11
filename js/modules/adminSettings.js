@@ -27,6 +27,21 @@ function normalizePhMobile(raw = "") {
   return String(raw || "").replace(/[\s-]/g, "").trim();
 }
 
+const SUITE_SUBTIERS = {
+  "One-Bedroom Suite": {
+    rate: 9500,
+    description: "One-Bedroom Suite — Separate living area and bedroom with panoramic city views."
+  },
+  "Executive Suite": {
+    rate: 13000,
+    description: "Executive Suite — Separate living area and bedroom with panoramic city views."
+  },
+  "Presidential Suite": {
+    rate: 18000,
+    description: "Presidential Suite — Separate living area and bedroom with panoramic city views."
+  }
+};
+
 const TIER_FLOOR_RANGES = {
   "Standard Room": [
     { floor: 1, min: 101, max: 199 },
@@ -41,6 +56,11 @@ const TIER_FLOOR_RANGES = {
   "Executive Suite": [{ floor: 8, min: 801, max: 899 }],
   "Presidential Suite": [{ floor: 8, min: 801, max: 899 }]
 };
+
+function matchesCategoryOrTier(room, name) {
+  if (!room || !name) return false;
+  return room.subTier === name || room.type === name;
+}
 
 function getTierRanges(tierName) {
   if (TIER_FLOOR_RANGES[tierName]) {
@@ -68,7 +88,7 @@ function getNextRoomForTier(tierName, rooms = []) {
   for (const range of ranges) {
     let maxInRange = range.min - 1;
     for (const r of Array.isArray(rooms) ? rooms : []) {
-      if (r?.type !== tierName) continue;
+      if (!matchesCategoryOrTier(r, tierName)) continue;
       const n = parseRoomNum(r?.roomNumber ?? r?.id);
       if (!Number.isNaN(n) && n >= range.min && n <= range.max && n > maxInRange) {
         maxInRange = n;
@@ -122,16 +142,30 @@ export function renderAdminSettings(container, appState, helpers) {
     .filter((u) => STAFF_ROLES.includes(u.role))
     .sort((a, b) => String(a.role || "").localeCompare(String(b.role || "")));
 
-  const categoryList = Object.keys(ROOM_CATEGORY_INFO).map((type) => {
-    const sampleRoom = (appState.rooms || []).find((r) => r.type === type);
-    return {
-      type,
-      rate: sampleRoom ? Number(sampleRoom.rate) : ROOM_CATEGORY_INFO[type].rate,
-      description: ROOM_CATEGORY_INFO[type].description,
-      floor: sampleRoom?.floor ?? ROOM_CATEGORY_INFO[type].floor ?? 1,
-      count: (appState.rooms || []).filter((r) => r.type === type).length
-    };
-  });
+  const rateCardEntries = [];
+  for (const type of Object.keys(ROOM_CATEGORY_INFO)) {
+    if (type === "Suite") {
+      for (const [subName, subInfo] of Object.entries(SUITE_SUBTIERS)) {
+        const matching = (appState.rooms || []).filter((r) => r.subTier === subName);
+        const sampleRoom = matching[0];
+        rateCardEntries.push({
+          type: subName,
+          rate: sampleRoom ? Number(sampleRoom.rate) : subInfo.rate,
+          description: sampleRoom?.description || subInfo.description,
+          count: matching.length
+        });
+      }
+    } else {
+      const matching = (appState.rooms || []).filter((r) => r.type === type);
+      const sampleRoom = matching[0];
+      rateCardEntries.push({
+        type,
+        rate: sampleRoom ? Number(sampleRoom.rate) : ROOM_CATEGORY_INFO[type].rate,
+        description: ROOM_CATEGORY_INFO[type].description,
+        count: matching.length
+      });
+    }
+  }
 
   const roomDerivedTiers = Array.from(
     new Set([
@@ -259,7 +293,7 @@ export function renderAdminSettings(container, appState, helpers) {
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Category Nightly Rates</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Update nightly rates across all rooms in each category.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Update nightly rates across all rooms in each category or suite tier.</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button type="button" id="btn-open-tier-preview-modal"
@@ -274,7 +308,7 @@ export function renderAdminSettings(container, appState, helpers) {
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${categoryList
+          ${rateCardEntries
             .map(
               (cat) => `
               <div class="p-4 rounded-xl bg-obsidian border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
@@ -597,15 +631,15 @@ export function renderAdminSettings(container, appState, helpers) {
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
     openAddRoomBtn.addEventListener("click", () => {
-      const tierNames = Object.keys(ROOM_CATEGORY_INFO);
+      const tierNames = allTiers;
       const defaultTier = tierNames[0] || "Standard Room";
       const currSymbol = settings.currency || "₱";
 
       const getTierPreview = (tier) => {
         const currentRooms = Array.isArray(appState.rooms) ? appState.rooms : [];
         const nextInfo = getNextRoomForTier(tier, currentRooms);
-        const sample = currentRooms.find((r) => r.type === tier);
-        const info = ROOM_CATEGORY_INFO[tier] || { rate: 2500, description: "" };
+        const sample = currentRooms.find((r) => matchesCategoryOrTier(r, tier));
+        const info = SUITE_SUBTIERS[tier] || ROOM_CATEGORY_INFO[tier] || { rate: 2500, description: "" };
         const rate = sample ? Number(sample.rate) : Number(info.rate);
         const desc = sample?.description || info.description || "";
         return { ...nextInfo, rate, desc };
@@ -699,8 +733,9 @@ export function renderAdminSettings(container, appState, helpers) {
           return;
         }
 
-        const sample = currentRooms.find((r) => r.type === selectedTier);
-        const info = ROOM_CATEGORY_INFO[selectedTier] || { rate: 2500, description: "" };
+        const isSuite = Boolean(SUITE_SUBTIERS[selectedTier]);
+        const sample = currentRooms.find((r) => matchesCategoryOrTier(r, selectedTier));
+        const info = SUITE_SUBTIERS[selectedTier] || ROOM_CATEGORY_INFO[selectedTier] || { rate: 2500, description: "" };
         const rate = sample ? Number(sample.rate) : Number(info.rate);
         const description = sample?.description || info.description || "";
         const roomNumber = nextInfo.roomNumber;
@@ -712,7 +747,8 @@ export function renderAdminSettings(container, appState, helpers) {
           const roomDoc = {
             id: `r${roomNumber}`,
             roomNumber,
-            type: selectedTier,
+            type: isSuite ? "Suite" : selectedTier,
+            ...(isSuite ? { subTier: selectedTier } : {}),
             floor: nextInfo.floor,
             rate,
             description,
@@ -840,7 +876,9 @@ export function renderAdminSettings(container, appState, helpers) {
       btn.textContent = "Saving...";
 
       try {
-        const matchingRooms = (appState.rooms || []).filter((r) => r.type === catType);
+        const matchingRooms = (appState.rooms || []).filter((r) =>
+          SUITE_SUBTIERS[catType] ? r.subTier === catType : r.type === catType
+        );
         await Promise.all(
           matchingRooms.map((r) => updateRecord("rooms", r.id, { rate: newRate }))
         );
