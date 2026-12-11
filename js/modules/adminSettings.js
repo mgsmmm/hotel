@@ -473,8 +473,6 @@ export function renderAdminSettings(container, appState, helpers) {
               </select>
             </div>
 
-            <div id="tp-current-summary" class="p-3 rounded-xl bg-obsidian/80 border border-slate-800 text-[11px] text-slate-300 space-y-1"></div>
-
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Image (URL or Upload)</label>
               <div class="flex flex-col sm:flex-row gap-2">
@@ -529,7 +527,6 @@ export function renderAdminSettings(container, appState, helpers) {
       `);
 
       const tierSelect = document.getElementById("tp-tier");
-      const currentSummaryEl = document.getElementById("tp-current-summary");
       const urlInput = document.getElementById("tp-url");
       const fileInput = document.getElementById("tp-file");
       const clearBtn = document.getElementById("tp-clear");
@@ -554,31 +551,22 @@ export function renderAdminSettings(container, appState, helpers) {
         imgEl.src = selectedImage;
       }
 
-      function renderCurrentSummary(tierName) {
+      function loadTierIntoForm(tierName) {
         selectedTier = tierName;
         const current = getCurrentTierPreview(tierName);
-        const imgStatusText = !current.image
-          ? "None"
-          : current.image.startsWith("data:image")
-          ? "Uploaded image"
-          : current.image;
-
-        if (currentSummaryEl) {
-          currentSummaryEl.innerHTML = `
-            <p class="font-semibold text-sky-300">Current Saved Value (${escapeAttr(tierName)})</p>
-            <p><span class="text-slate-400">Image:</span> <span class="font-mono text-slate-200 break-all">${escapeAttr(imgStatusText)}</span></p>
-            <p><span class="text-slate-400">Specs:</span> <span class="text-slate-200">${escapeAttr(current.specs || "None")}</span></p>
-            <p><span class="text-slate-400">Description:</span> <span class="text-slate-200">${escapeAttr(current.description || "None")}</span></p>
-            <p><span class="text-slate-400">Amenities:</span> <span class="text-slate-200">${escapeAttr(current.amenities.length ? current.amenities.join(", ") : "None")}</span></p>
-            <p><span class="text-slate-400">Badge:</span> <span class="text-slate-200">${escapeAttr(current.badge || "None")}</span></p>
-          `;
-        }
+        if (urlInput) urlInput.value = current.image.startsWith("data:") ? "" : current.image;
+        if (fileInput) fileInput.value = "";
+        if (specsInput) specsInput.value = current.specs;
+        if (descInput) descInput.value = current.description;
+        if (amenitiesInput) amenitiesInput.value = current.amenities.join(", ");
+        if (badgeInput) badgeInput.value = current.badge;
+        setPreviewImg(current.image);
       }
 
-      renderCurrentSummary(selectedTier);
+      loadTierIntoForm(selectedTier);
 
       if (tierSelect) {
-        tierSelect.onchange = () => renderCurrentSummary(tierSelect.value);
+        tierSelect.onchange = () => loadTierIntoForm(tierSelect.value);
       }
 
       if (urlInput) urlInput.oninput = () => setPreviewImg(urlInput.value.trim());
