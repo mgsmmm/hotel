@@ -13,6 +13,7 @@ export const FALLBACK_TIERS = [
   "Junior Suite / Studio",
   "One-Bedroom Suite",
   "Executive Suite",
+  "Presidential Suite",
   "Suite"
 ];
 
@@ -139,6 +140,7 @@ export function renderRoomGrid(container, state, helpers) {
     "Junior Suite / Studio": "bg-purple-500/15 text-purple-300 border-purple-500/30",
     "One-Bedroom Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40",
     "Executive Suite": "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40",
+    "Presidential Suite": "bg-rose-500/15 text-rose-300 border-rose-500/40",
     "Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40"
   };
 
@@ -214,9 +216,9 @@ export function renderRoomGrid(container, state, helpers) {
   ];
 
   container.innerHTML = `
-    <div class="h-full flex flex-col min-h-0">
+    <div class="flex flex-col space-y-4">
       <!-- KPI Summary Row -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4 shrink-0">
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Total Inventory</p>
           <p class="text-xl font-bold text-white mt-0.5">${counts.total}</p>
@@ -243,10 +245,10 @@ export function renderRoomGrid(container, state, helpers) {
         </div>
       </div>
 
-      <!-- Full-Height Container Box -->
-      <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col min-h-0">
+      <!-- Main Container Box -->
+      <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex flex-col">
         <!-- Category Tabs -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div class="flex flex-wrap gap-1.5">
             ${types
               .map(
@@ -266,7 +268,7 @@ export function renderRoomGrid(container, state, helpers) {
         </div>
 
         <!-- Status & Search Bar -->
-        <div class="flex flex-wrap items-center justify-between gap-2 py-3 shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 py-3">
           <span class="text-xs text-slate-400">Showing <strong class="text-white">${filteredRooms.length}</strong> rooms</span>
           <div class="flex flex-wrap items-center gap-2">
             <select id="status-filter-select" class="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
@@ -283,8 +285,8 @@ export function renderRoomGrid(container, state, helpers) {
           </div>
         </div>
 
-        <!-- Inner Scrollable Box -->
-        <div class="flex-1 min-h-0 overflow-y-auto pr-1.5 rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
+        <!-- Room Cards Grid -->
+        <div class="rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
             ${
               filteredRooms.length === 0
