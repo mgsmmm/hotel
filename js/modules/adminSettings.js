@@ -402,50 +402,44 @@ export function renderAdminSettings(container, appState, helpers) {
       let selectedTier = allTiers[0] || "Standard Room";
       let selectedImage = "";
 
-      const getCurrentTierPreview = (tierName) => {
-        const cleanTier = String(tierName || "").trim();
-        const docId = getTierPreviewDocId(cleanTier);
-
-        const fromPreviews = (Array.isArray(appState.roomPreviews) ? appState.roomPreviews : []).find(
-          (p) =>
-            String(p.id || "").toLowerCase() === docId.toLowerCase() ||
-            String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
-              cleanTier.toLowerCase()
+      const getRoomTierValues = (tierName) => {
+        const cleanTier = String(tierName || "").trim().toLowerCase();
+        const roomsInTier = (appState.rooms || []).filter(
+          (r) =>
+            getTierKey(r).toLowerCase() === cleanTier ||
+            matchesCategoryOrTier(r, tierName)
         );
 
-        const fromAudit = (Array.isArray(appState.auditLogs) ? appState.auditLogs : []).find(
-          (log) =>
-            log?.previewData &&
-            (String(log.previewData.id || "").toLowerCase() === docId.toLowerCase() ||
-              String(log.previewData.tier || log.target || "")
-                .trim()
-                .toLowerCase() === cleanTier.toLowerCase())
-        )?.previewData;
-
-        const sampleRoom = (appState.rooms || []).find(
-          (r) => getTierKey(r).toLowerCase() === cleanTier.toLowerCase()
-        );
-
-        const merged = {
-          ...(sampleRoom || {}),
-          ...(fromAudit || {}),
-          ...(fromPreviews || {})
+        const pickField = (keys) => {
+          for (const room of roomsInTier) {
+            if (!room) continue;
+            for (const key of keys) {
+              const val = room[key];
+              if (Array.isArray(val) && val.length > 0) return val;
+              if (typeof val === "string" && val.trim() !== "") return val.trim();
+            }
+          }
+          return "";
         };
 
-        const rawAmenities = Array.isArray(merged.amenities)
-          ? merged.amenities
-          : Array.isArray(merged.customAmenities)
-          ? merged.customAmenities
-          : typeof merged.amenities === "string"
-          ? merged.amenities.split(",").map((s) => s.trim()).filter(Boolean)
+        const rawImage = pickField(["imageUrl", "image"]);
+        const rawSpecs = pickField(["specs", "customSpecs"]);
+        const rawDesc = pickField(["description"]);
+        const rawAmenities = pickField(["amenities", "customAmenities"]);
+        const rawBadge = pickField(["badge", "customBadge"]);
+
+        const amenities = Array.isArray(rawAmenities)
+          ? rawAmenities
+          : typeof rawAmenities === "string"
+          ? rawAmenities.split(",").map((s) => s.trim()).filter(Boolean)
           : [];
 
         return {
-          image: String(merged.imageUrl || merged.image || "").trim(),
-          specs: String(merged.specs ?? merged.customSpecs ?? "").trim(),
-          description: String(merged.description ?? "").trim(),
-          amenities: rawAmenities,
-          badge: String(merged.badge ?? merged.customBadge ?? "").trim()
+          image: typeof rawImage === "string" ? rawImage : "",
+          specs: typeof rawSpecs === "string" ? rawSpecs : "",
+          description: typeof rawDesc === "string" ? rawDesc : "",
+          amenities,
+          badge: typeof rawBadge === "string" ? rawBadge : ""
         };
       };
 
@@ -553,7 +547,7 @@ export function renderAdminSettings(container, appState, helpers) {
 
       function loadTierIntoForm(tierName) {
         selectedTier = tierName;
-        const current = getCurrentTierPreview(tierName);
+        const current = getRoomTierValues(tierName);
         if (urlInput) urlInput.value = current.image.startsWith("data:") ? "" : current.image;
         if (fileInput) fileInput.value = "";
         if (specsInput) specsInput.value = current.specs;
@@ -643,23 +637,10 @@ export function renderAdminSettings(container, appState, helpers) {
           console.error("Failed saving tier preview to audit_logs:", err);
         }
 
-        if (!Array.isArray(appState.roomPreviews)) {
-          appState.roomPreviews = [];
-        }
-        const localIdx = appState.roomPreviews.findIndex(
-          (p) =>
-            String(p.id || "").toLowerCase() === docId.toLowerCase() ||
-            String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
-              tierName.toLowerCase()
-        );
-        if (localIdx >= 0) {
-          appState.roomPreviews[localIdx] = { ...appState.roomPreviews[localIdx], ...payload };
-        } else {
-          appState.roomPreviews.push(payload);
-        }
-
         const matchingRooms = (appState.rooms || []).filter(
-          (r) => getTierKey(r).toLowerCase() === tierName.toLowerCase()
+          (r) =>
+            getTierKey(r).toLowerCase() === tierName.toLowerCase() ||
+            matchesCategoryOrTier(r, tierName)
         );
         await Promise.all(
           matchingRooms.map(async (r) => {
