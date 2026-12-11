@@ -216,9 +216,9 @@ export function renderRoomGrid(container, state, helpers) {
   ];
 
   container.innerHTML = `
-    <div class="flex flex-col space-y-4">
+    <div class="flex flex-col space-y-4 h-[calc(100vh-11rem)] min-h-[540px]">
       <!-- KPI Summary Row -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 shrink-0">
         <div class="bg-panel border border-slate-800 rounded-xl p-3.5">
           <p class="text-xs text-slate-400">Total Inventory</p>
           <p class="text-xl font-bold text-white mt-0.5">${counts.total}</p>
@@ -246,9 +246,9 @@ export function renderRoomGrid(container, state, helpers) {
       </div>
 
       <!-- Main Container Box -->
-      <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex flex-col">
+      <div class="bg-panel border border-slate-800 rounded-2xl p-4 flex-1 min-h-0 flex flex-col">
         <!-- Category Tabs -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
           <div class="flex flex-wrap gap-1.5">
             ${types
               .map(
@@ -268,7 +268,7 @@ export function renderRoomGrid(container, state, helpers) {
         </div>
 
         <!-- Status & Search Bar -->
-        <div class="flex flex-wrap items-center justify-between gap-2 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 py-3 shrink-0">
           <span class="text-xs text-slate-400">Showing <strong class="text-white">${filteredRooms.length}</strong> rooms</span>
           <div class="flex flex-wrap items-center gap-2">
             <select id="status-filter-select" class="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
@@ -285,8 +285,8 @@ export function renderRoomGrid(container, state, helpers) {
           </div>
         </div>
 
-        <!-- Room Cards Grid -->
-        <div class="rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
+        <!-- Scrollable Room Selection Grid -->
+        <div class="flex-1 min-h-0 overflow-y-auto pr-1.5 rounded-xl bg-obsidian/50 border border-slate-800/80 p-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
             ${
               filteredRooms.length === 0
