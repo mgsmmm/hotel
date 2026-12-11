@@ -216,7 +216,7 @@ export function renderRoomGrid(container, state, helpers) {
   ];
 
   container.innerHTML = `
-    <div class="flex flex-col space-y-3 h-[calc(100vh-7.5rem)] min-h-[600px]">
+    <div class="w-full h-[calc(100vh-7.5rem)] h-[calc(100dvh-7.5rem)] min-h-0 flex flex-col space-y-3">
       <!-- KPI Summary Row -->
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 shrink-0">
         <div class="bg-panel border border-slate-800 rounded-xl p-3">
