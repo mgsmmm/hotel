@@ -98,8 +98,8 @@ export function renderRequests(container, state, helpers, params = {}) {
   const defaultBookingId = params?.bookingId || activeBookings[0]?.id || "";
 
   container.innerHTML = `
-    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 lg:overflow-y-auto min-h-0 shadow-xl">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch">
+      <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
         <div class="flex items-center justify-between mb-3">
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
             Staff Request Desk
