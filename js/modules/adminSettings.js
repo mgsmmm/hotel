@@ -391,7 +391,6 @@ export function renderAdminSettings(container, appState, helpers) {
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Image (URL or Upload)</label>
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="tp-url" type="text" value=""
-                  placeholder="Paste image URL or upload from device..."
                   class="flex-1 px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
                 <label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 text-center cursor-pointer shrink-0">
                   Upload File
@@ -412,7 +411,6 @@ export function renderAdminSettings(container, appState, helpers) {
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Specs Line</label>
               <input id="tp-specs" type="text" value=""
-                placeholder="e.g. 1 Queen Bed • Up to 2 Guests • 24 sqm"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
@@ -425,14 +423,12 @@ export function renderAdminSettings(container, appState, helpers) {
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Amenity Tags (Comma-Separated)</label>
               <input id="tp-amenities" type="text" value=""
-                placeholder="Free Wi-Fi, Smart TV, Air Conditioning, En-suite Shower"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Preview Badge</label>
               <input id="tp-badge" type="text" value=""
-                placeholder="e.g. Cozy & Essential"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
