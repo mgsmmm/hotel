@@ -98,8 +98,8 @@ export function renderRequests(container, state, helpers, params = {}) {
   const defaultBookingId = params?.bookingId || activeBookings[0]?.id || "";
 
   container.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 lg:overflow-y-auto min-h-0 shadow-xl">
         <div class="flex items-center justify-between mb-3">
           <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
             Staff Request Desk
@@ -157,8 +157,8 @@ export function renderRequests(container, state, helpers, params = {}) {
         </form>
       </div>
 
-      <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div class="lg:col-span-7 bg-panel border border-slate-800 rounded-2xl p-6 flex flex-col min-h-[340px] lg:min-h-0 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 shrink-0">
           <div>
             <h3 class="text-lg font-bold text-white">Guest Service Requests</h3>
             <p class="text-xs text-slate-400 mt-0.5">Track progress and sync paid add-on charges to guest folios</p>
@@ -170,8 +170,8 @@ export function renderRequests(container, state, helpers, params = {}) {
 
         ${
           visibleRequests.length === 0
-            ? `<div class="py-12 text-center text-sm text-slate-400">No active guest requests right now.</div>`
-            : `<div class="overflow-x-auto">
+            ? `<div class="flex-1 flex items-center justify-center text-center text-sm text-slate-400">No active guest requests right now.</div>`
+            : `<div class="flex-1 min-h-0 overflow-auto">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr class="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
