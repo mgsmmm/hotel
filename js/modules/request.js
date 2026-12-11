@@ -216,16 +216,15 @@ export function renderRequests(container, state, helpers, params = {}) {
                             </td>
                             <td class="py-3.5 px-3 text-right">
                               ${
-                                r.status !== "completed"
-                                  ? `<div class="inline-flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-1.5 p-1.5 rounded-xl bg-obsidian border border-slate-800 shadow-inner">
-                                      ${
-                                        r.status === "pending"
-                                          ? `<button type="button" data-req-progress="${r.id}"
-                                              class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer">
-                                              In Progress
-                                            </button>`
-                                          : ""
-                                      }
+                                r.status === "pending"
+                                  ? `<div class="inline-flex items-center justify-end p-1.5 rounded-xl bg-obsidian border border-slate-800 shadow-inner">
+                                      <button type="button" data-req-progress="${r.id}"
+                                        class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer">
+                                        In Progress
+                                      </button>
+                                    </div>`
+                                  : r.status === "in_progress"
+                                  ? `<div class="inline-flex items-center justify-end p-1.5 rounded-xl bg-obsidian border border-slate-800 shadow-inner">
                                       <button type="button" data-req-complete="${r.id}"
                                         class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold whitespace-nowrap shadow-sm transition cursor-pointer">
                                         Complete
@@ -320,7 +319,7 @@ export function renderRequests(container, state, helpers, params = {}) {
   container.querySelectorAll("[data-req-complete]").forEach((btn) => {
     btn.onclick = async () => {
       const req = guestRequests.find((x) => x.id === btn.dataset.reqComplete);
-      if (!req) return;
+      if (!req || req.status !== "in_progress") return;
       const nowIso = new Date().toISOString();
 
       await postRequestChargeToFolio(req, user, currency);
