@@ -54,7 +54,7 @@ const NAV_CONFIG = {
     { id: "housekeeping", label: "Housekeeping Task Board", title: "Housekeeping Task Board", subtitle: "Room turnover queue, rush cleans & maintenance status" },
     { id: "request", label: "Guest Requests", title: "Guest Requests", subtitle: "Log and manage guest service requests & add-ons" },
     { id: "reports", label: "Reports & Revenue Logs", title: "Reports & Revenue Logs", subtitle: "Collected revenue, payment receipts & staff activity audit logs" },
-    { id: "adminSettings", label: "Admin Panel (Users & Rates)", title: "Admin Panel", subtitle: "Manage room rates, hotel tax settings & user accounts" },
+    { id: "adminSettings", label: "Admin Panel (Users & Rates)", title: "Admin Panel", subtitle: "Manage room rates, tier previews, hotel tax settings & user accounts" },
     { id: "guestPortal", label: "Book a Room & My Stay", title: "Book a Room & My Stay", subtitle: "Preview room categories, reserve a room & track stay charges" }
   ],
   front_desk: [
@@ -81,6 +81,7 @@ const appState = {
   searchQuery: "",
   moduleParams: {},
   rooms: [],
+  roomPreviews: [],
   bookings: [],
   folioItems: [],
   payments: [],
@@ -1058,6 +1059,7 @@ async function bootstrap() {
 
   const collections = [
     ["rooms", "rooms"],
+    ["room_previews", "roomPreviews"],
     ["bookings", "bookings"],
     ["folio_items", "folioItems"],
     ["payments", "payments"],
