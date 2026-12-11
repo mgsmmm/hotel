@@ -21,11 +21,16 @@
     };
   </script>
   <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    body:has(#app-shell:not(.hidden)) #login-theme-switcher {
+      display: none;
+    }
+  </style>
 </head>
 <body class="bg-obsidian text-slate-900 dark:text-slate-100 min-h-screen font-sans antialiased transition-colors duration-200">
 
-  <!-- TOP-RIGHT THEME DROPDOWN ON LOGIN SCREEN -->
-  <div class="fixed top-4 right-4 z-40">
+  <!-- TOP-RIGHT THEME DROPDOWN ON LOGIN SCREEN ONLY -->
+  <div id="login-theme-switcher" class="fixed top-4 right-4 z-40">
     <div class="relative inline-block">
       <select aria-label="Select Theme" onchange="window.applyTheme(this.value)"
         class="theme-select appearance-none pl-3.5 pr-8 py-2 rounded-xl bg-panel border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm hover:border-sky-400 focus:outline-none focus:border-sky-500 transition cursor-pointer">
