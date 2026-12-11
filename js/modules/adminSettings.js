@@ -554,7 +554,7 @@ export function renderAdminSettings(container, appState, helpers) {
         imgEl.src = selectedImage;
       }
 
-      function loadTierIntoForm(tierName) {
+      function renderCurrentSummary(tierName) {
         selectedTier = tierName;
         const current = getCurrentTierPreview(tierName);
         const imgStatusText = !current.image
@@ -573,20 +573,12 @@ export function renderAdminSettings(container, appState, helpers) {
             <p><span class="text-slate-400">Badge:</span> <span class="text-slate-200">${escapeAttr(current.badge || "None")}</span></p>
           `;
         }
-
-        if (urlInput) urlInput.value = current.image.startsWith("data:") ? "" : current.image;
-        if (fileInput) fileInput.value = "";
-        if (specsInput) specsInput.value = current.specs;
-        if (descInput) descInput.value = current.description;
-        if (amenitiesInput) amenitiesInput.value = current.amenities.join(", ");
-        if (badgeInput) badgeInput.value = current.badge;
-        setPreviewImg(current.image);
       }
 
-      loadTierIntoForm(selectedTier);
+      renderCurrentSummary(selectedTier);
 
       if (tierSelect) {
-        tierSelect.onchange = () => loadTierIntoForm(tierSelect.value);
+        tierSelect.onchange = () => renderCurrentSummary(tierSelect.value);
       }
 
       if (urlInput) urlInput.oninput = () => setPreviewImg(urlInput.value.trim());
