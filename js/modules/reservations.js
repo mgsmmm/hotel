@@ -41,8 +41,8 @@ export function renderReservations(container, state, helpers) {
   const activeBookings = bookings.filter((b) => b.status !== "checked_out");
 
   container.innerHTML = `
-    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 lg:overflow-y-auto min-h-0">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-5 items-start lg:items-stretch">
+      <div class="bg-panel border border-slate-800 rounded-2xl p-5 h-fit">
         <h3 class="text-base font-bold text-white mb-1">New Reservation</h3>
         <p class="text-xs text-slate-400 mb-4">Select dates & room. Front desk applies PWD/Senior discount and collects payment upon check-in.</p>
 
