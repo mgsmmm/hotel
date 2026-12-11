@@ -37,7 +37,9 @@ const TIER_FLOOR_RANGES = {
   "Executive / Club Room": [{ floor: 5, min: 501, max: 599 }],
   "Family Room": [{ floor: 6, min: 601, max: 699 }],
   "Junior Suite / Studio": [{ floor: 7, min: 701, max: 799 }],
-  "Suite": [{ floor: 8, min: 801, max: 899 }]
+  "One-Bedroom Suite": [{ floor: 8, min: 801, max: 899 }],
+  "Executive Suite": [{ floor: 8, min: 801, max: 899 }],
+  "Presidential Suite": [{ floor: 8, min: 801, max: 899 }]
 };
 
 function getTierRanges(tierName) {
@@ -56,6 +58,7 @@ function parseRoomNum(val) {
 
 function getNextRoomForTier(tierName, rooms = []) {
   const ranges = getTierRanges(tierName);
+  const lastRange = ranges[ranges.length - 1];
   const usedNumbers = new Set(
     (Array.isArray(rooms) ? rooms : [])
       .map((r) => parseRoomNum(r?.roomNumber ?? r?.id))
@@ -97,7 +100,6 @@ function getNextRoomForTier(tierName, rooms = []) {
     }
   }
 
-  const lastRange = ranges[ranges.length - 1];
   return {
     roomNumber: "",
     floor: lastRange.floor,
@@ -138,8 +140,11 @@ export function renderAdminSettings(container, appState, helpers) {
         .map((p) => String(p.tier || p.subTier || p.type || "").trim())
         .filter(Boolean)
     ])
+  ).filter((t) => t.toLowerCase() !== "suite");
+
+  const allTiers = (roomDerivedTiers.length > 0 ? roomDerivedTiers : FALLBACK_TIERS).filter(
+    (t) => String(t).toLowerCase() !== "suite"
   );
-  const allTiers = roomDerivedTiers.length > 0 ? roomDerivedTiers : FALLBACK_TIERS;
 
   container.innerHTML = `
     <div class="space-y-6 max-w-6xl">
