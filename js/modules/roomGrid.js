@@ -13,8 +13,7 @@ export const FALLBACK_TIERS = [
   "Junior Suite / Studio",
   "One-Bedroom Suite",
   "Executive Suite",
-  "Presidential Suite",
-  "Suite"
+  "Presidential Suite"
 ];
 
 export function escapeAttr(val) {
@@ -140,8 +139,7 @@ export function renderRoomGrid(container, state, helpers) {
     "Junior Suite / Studio": "bg-purple-500/15 text-purple-300 border-purple-500/30",
     "One-Bedroom Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40",
     "Executive Suite": "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40",
-    "Presidential Suite": "bg-rose-500/15 text-rose-300 border-rose-500/40",
-    "Suite": "bg-amber-500/15 text-amber-300 border-amber-500/40"
+    "Presidential Suite": "bg-rose-500/15 text-rose-300 border-rose-500/40"
   };
 
   const enrichedRooms = rooms.map((room) => {
@@ -186,7 +184,7 @@ export function renderRoomGrid(container, state, helpers) {
         numeric: true
       })
     )
-    .filter((r) => (activeTypeFilter === "ALL" ? true : r.type === activeTypeFilter))
+    .filter((r) => (activeTypeFilter === "ALL" ? true : r.tierName === activeTypeFilter))
     .filter((r) => (activeStatusFilter === "ALL" ? true : r.effectiveStatus === activeStatusFilter))
     .filter((r) =>
       searchRoomQuery
@@ -204,14 +202,16 @@ export function renderRoomGrid(container, state, helpers) {
     "Executive / Club Room",
     "Family Room",
     "Junior Suite / Studio",
-    "Suite"
+    "One-Bedroom Suite",
+    "Executive Suite",
+    "Presidential Suite"
   ];
 
   const types = [
     { key: "ALL", label: `All (${enrichedRooms.length})` },
     ...categoryKeys.map((k) => ({
       key: k,
-      label: `${k.replace(" Room", "")} (${enrichedRooms.filter((r) => r.type === k).length})`
+      label: `${k.replace(" Room", "")} (${enrichedRooms.filter((r) => r.tierName === k).length})`
     }))
   ];
 
