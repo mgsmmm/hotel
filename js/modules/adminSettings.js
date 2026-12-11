@@ -27,6 +27,35 @@ function normalizePhMobile(raw = "") {
   return String(raw || "").replace(/[\s-]/g, "").trim();
 }
 
+function getSavedTierSuggestion(tierName, appState = {}) {
+  const cleanTier = String(tierName || "").trim().toLowerCase();
+  if (!cleanTier) return "";
+
+  const auditLogs = Array.isArray(appState.auditLogs) ? appState.auditLogs : [];
+  const latestAudit = [...auditLogs]
+    .filter(
+      (a) =>
+        a.action === "Updated Tier Preview" &&
+        a.previewData &&
+        String(a.previewData.tier || a.target || "")
+          .trim()
+          .toLowerCase() === cleanTier
+    )
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+
+  const previewRec = (Array.isArray(appState.roomPreviews) ? appState.roomPreviews : []).find(
+    (p) => String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === cleanTier
+  );
+
+  return String(
+    latestAudit?.previewData?.tierSuggestion ??
+      latestAudit?.previewData?.suggestion ??
+      previewRec?.tierSuggestion ??
+      previewRec?.suggestion ??
+      ""
+  ).trim();
+}
+
 const SUITE_SUBTIERS = {
   "One-Bedroom Suite": {
     rate: 9500,
@@ -295,10 +324,14 @@ export function renderAdminSettings(container, appState, helpers) {
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Category Nightly Rates</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Update nightly rates across all rooms in each category or suite tier.</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button type="button" id="btn-open-tier-preview-modal"
               class="px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-600 dark:text-sky-300 text-xs font-semibold transition cursor-pointer">
               Edit Tier Preview
+            </button>
+            <button type="button" id="btn-open-tier-guide-modal"
+              class="px-4 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 text-xs font-semibold transition cursor-pointer">
+              Tier Selection Guide
             </button>
             <button type="button" id="btn-open-add-room-modal"
               class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition cursor-pointer">
@@ -602,6 +635,7 @@ export function renderAdminSettings(container, appState, helpers) {
           .filter(Boolean);
         const badge = badgeInput?.value.trim() || "";
         const finalImage = (urlInput?.value.trim() || selectedImage || "").trim();
+        const existingTierSuggestion = getSavedTierSuggestion(tierName, appState);
         const nowIso = new Date().toISOString();
         const actor = appState.user || {};
 
@@ -612,6 +646,7 @@ export function renderAdminSettings(container, appState, helpers) {
           image: finalImage,
           specs,
           description,
+          tierSuggestion: existingTierSuggestion,
           amenities,
           badge,
           updatedAt: nowIso
@@ -661,6 +696,130 @@ export function renderAdminSettings(container, appState, helpers) {
             }
           })
         );
+
+        helpers.closeModal();
+        renderAdminSettings(container, appState, helpers);
+      };
+    });
+  }
+
+  const openTierGuideBtn = container.querySelector("#btn-open-tier-guide-modal");
+  if (openTierGuideBtn && typeof helpers?.openModal === "function") {
+    openTierGuideBtn.addEventListener("click", () => {
+      let selectedTier = allTiers[0] || "Standard Room";
+
+      helpers.openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">Tier Selection Guide</h3>
+              <p class="text-xs text-slate-400">Shown when guests hover over a room tier in the booking dropdown</p>
+            </div>
+            <button type="button" id="close-tier-guide-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
+
+          <form id="tier-guide-form" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1">Room Tier</label>
+              <select id="tg-tier"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-400">
+                ${allTiers
+                  .map(
+                    (t) =>
+                      `<option value="${escapeAttr(t)}" ${t === selectedTier ? "selected" : ""}>${escapeAttr(t)}</option>`
+                  )
+                  .join("")}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Selection Guide Note</label>
+              <textarea id="tg-text" rows="2" placeholder="Leave blank to show no hover note for this tier"
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-400"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" id="cancel-tier-guide-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
+              <button type="submit" id="save-tier-guide-btn" class="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-xs cursor-pointer">Save Guide</button>
+            </div>
+          </form>
+        </div>
+      `);
+
+      const tgTierSelect = document.getElementById("tg-tier");
+      const tgTextInput = document.getElementById("tg-text");
+
+      function loadTierGuide(tierName) {
+        selectedTier = tierName;
+        if (tgTextInput) {
+          tgTextInput.value = getSavedTierSuggestion(tierName, appState);
+        }
+      }
+
+      loadTierGuide(selectedTier);
+
+      if (tgTierSelect) {
+        tgTierSelect.onchange = () => loadTierGuide(tgTierSelect.value);
+      }
+
+      document.getElementById("close-tier-guide-modal").onclick = () => helpers.closeModal();
+      document.getElementById("cancel-tier-guide-modal").onclick = () => helpers.closeModal();
+
+      document.getElementById("tier-guide-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById("save-tier-guide-btn");
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+        }
+
+        const tierName = (tgTierSelect?.value || selectedTier || "Standard Room").trim();
+        const docId = getTierPreviewDocId(tierName);
+        const tierSuggestion = tgTextInput?.value.trim() || "";
+        const nowIso = new Date().toISOString();
+        const actor = appState.user || {};
+
+        const cleanTier = tierName.toLowerCase();
+        const auditLogs = Array.isArray(appState.auditLogs) ? appState.auditLogs : [];
+        const latestAudit = [...auditLogs]
+          .filter(
+            (a) =>
+              a.action === "Updated Tier Preview" &&
+              a.previewData &&
+              String(a.previewData.tier || a.target || "")
+                .trim()
+                .toLowerCase() === cleanTier
+          )
+          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+
+        const prevData = latestAudit?.previewData || {};
+        const payload = {
+          ...prevData,
+          id: prevData.id || docId,
+          tier: tierName,
+          tierSuggestion,
+          updatedAt: nowIso
+        };
+
+        const auditEntry = {
+          action: "Updated Tier Preview",
+          target: tierName,
+          details: `Tier Selection Guide: ${tierSuggestion || "Cleared"}`,
+          previewData: payload,
+          actorName: actor.name || "Administrator",
+          actorUsername: actor.username || "admin",
+          actorRole: actor.role || "admin",
+          createdAt: nowIso
+        };
+
+        try {
+          await createRecord("audit_logs", auditEntry);
+          if (Array.isArray(appState.auditLogs)) {
+            appState.auditLogs.unshift(auditEntry);
+          }
+        } catch (err) {
+          console.error("Failed saving tier selection guide:", err);
+        }
 
         helpers.closeModal();
         renderAdminSettings(container, appState, helpers);
