@@ -402,6 +402,53 @@ export function renderAdminSettings(container, appState, helpers) {
       let selectedTier = allTiers[0] || "Standard Room";
       let selectedImage = "";
 
+      const getCurrentTierPreview = (tierName) => {
+        const cleanTier = String(tierName || "").trim();
+        const docId = getTierPreviewDocId(cleanTier);
+
+        const fromPreviews = (Array.isArray(appState.roomPreviews) ? appState.roomPreviews : []).find(
+          (p) =>
+            String(p.id || "").toLowerCase() === docId.toLowerCase() ||
+            String(p.tier || p.subTier || p.type || "").trim().toLowerCase() ===
+              cleanTier.toLowerCase()
+        );
+
+        const fromAudit = (Array.isArray(appState.auditLogs) ? appState.auditLogs : []).find(
+          (log) =>
+            log?.previewData &&
+            (String(log.previewData.id || "").toLowerCase() === docId.toLowerCase() ||
+              String(log.previewData.tier || log.target || "")
+                .trim()
+                .toLowerCase() === cleanTier.toLowerCase())
+        )?.previewData;
+
+        const sampleRoom = (appState.rooms || []).find(
+          (r) => getTierKey(r).toLowerCase() === cleanTier.toLowerCase()
+        );
+
+        const merged = {
+          ...(sampleRoom || {}),
+          ...(fromAudit || {}),
+          ...(fromPreviews || {})
+        };
+
+        const rawAmenities = Array.isArray(merged.amenities)
+          ? merged.amenities
+          : Array.isArray(merged.customAmenities)
+          ? merged.customAmenities
+          : typeof merged.amenities === "string"
+          ? merged.amenities.split(",").map((s) => s.trim()).filter(Boolean)
+          : [];
+
+        return {
+          image: String(merged.imageUrl || merged.image || "").trim(),
+          specs: String(merged.specs ?? merged.customSpecs ?? "").trim(),
+          description: String(merged.description ?? "").trim(),
+          amenities: rawAmenities,
+          badge: String(merged.badge ?? merged.customBadge ?? "").trim()
+        };
+      };
+
       helpers.openModal(`
         <div class="space-y-4 max-h-[85vh] overflow-y-auto pr-1">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -504,10 +551,22 @@ export function renderAdminSettings(container, appState, helpers) {
         imgEl.src = selectedImage;
       }
 
+      function loadTierIntoForm(tierName) {
+        selectedTier = tierName;
+        const current = getCurrentTierPreview(tierName);
+        if (urlInput) urlInput.value = current.image.startsWith("data:") ? "" : current.image;
+        if (fileInput) fileInput.value = "";
+        if (specsInput) specsInput.value = current.specs;
+        if (descInput) descInput.value = current.description;
+        if (amenitiesInput) amenitiesInput.value = current.amenities.join(", ");
+        if (badgeInput) badgeInput.value = current.badge;
+        setPreviewImg(current.image);
+      }
+
+      loadTierIntoForm(selectedTier);
+
       if (tierSelect) {
-        tierSelect.onchange = () => {
-          selectedTier = tierSelect.value;
-        };
+        tierSelect.onchange = () => loadTierIntoForm(tierSelect.value);
       }
 
       if (urlInput) urlInput.oninput = () => setPreviewImg(urlInput.value.trim());
