@@ -146,10 +146,12 @@ function getRoomPreview(room, state = {}) {
   };
 }
 
-function buildRightPreviewCardHtml(room, selectedTier, currency, state = {}) {
+function buildRightPreviewCardHtml(room, selectedTier, tierRoomCount, currency, state = {}) {
   if (!room) {
     const tierNote = selectedTier
-      ? `No available rooms in the ${selectedTier} tier for your selected dates.`
+      ? tierRoomCount > 0
+        ? `Pick a room from the ${selectedTier} tier dropdown (${tierRoomCount} available) to preview its full details.`
+        : `No available rooms in the ${selectedTier} tier for your selected dates.`
       : "Pick a room tier on the left first, then choose an available room to see its full preview.";
 
     return `
@@ -365,6 +367,35 @@ function buildTierDropdownItemsHtml(tiers, selectedTier, currency, state) {
     .join("");
 }
 
+function buildRoomDropdownItemsHtml(tierRooms, selectedRoomId, selectedTier, currency) {
+  if (!selectedTier) {
+    return `<div class="px-3.5 py-2.5 text-xs text-slate-400">Select a tier first to view available rooms</div>`;
+  }
+  if (!tierRooms || tierRooms.length === 0) {
+    return `<div class="px-3.5 py-2.5 text-xs text-slate-400">No rooms available in ${escapeHtml(selectedTier)} tier</div>`;
+  }
+
+  return tierRooms
+    .map((r) => {
+      const isSelected = r.id === selectedRoomId;
+      return `
+        <button
+          type="button"
+          data-room-value="${escapeAttr(r.id)}"
+          class="w-full text-left px-3.5 py-2 transition flex items-center justify-between gap-2 cursor-pointer border-b last:border-b-0 border-slate-800/70 ${
+            isSelected
+              ? "bg-sky-500/20 text-sky-300"
+              : "text-white hover:bg-sky-500/15"
+          }"
+        >
+          <span class="text-sm font-medium">Room ${escapeHtml(r.roomNumber)}</span>
+          <span class="text-xs font-mono text-slate-400 shrink-0">${currency}${Number(r.rate || 0).toLocaleString()} / night</span>
+        </button>
+      `;
+    })
+    .join("");
+}
+
 export function renderGuestPortal(container, state, helpers) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -436,12 +467,27 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
           </div>
 
-          <div>
+          <div class="relative" id="gb-room-wrapper">
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">3. Select Room</label>
-            <select id="gb-room" required disabled
-              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm text-white focus:outline-none focus:border-sky-400">
-              <option value="">Select a tier first to view available rooms</option>
-            </select>
+            <input type="hidden" id="gb-room" value="" />
+            <button
+              type="button"
+              id="gb-room-trigger"
+              disabled
+              class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm text-left text-white focus:outline-none focus:border-sky-400 flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <span id="gb-room-label" class="truncate text-slate-400">
+                Select a tier first to view available rooms
+              </span>
+              <span class="text-[10px] text-slate-400 shrink-0">▼</span>
+            </button>
+
+            <div
+              id="gb-room-menu"
+              class="hidden absolute left-0 right-0 mt-1.5 max-h-60 overflow-y-auto rounded-xl bg-panel border border-slate-700 shadow-2xl z-30"
+            >
+              <div class="px-3.5 py-2.5 text-xs text-slate-400">Select a tier first to view available rooms</div>
+            </div>
           </div>
 
           <div>
@@ -520,7 +566,7 @@ export function renderGuestPortal(container, state, helpers) {
 
       <div class="lg:col-span-7 space-y-5">
         <div id="right-room-preview">
-          ${buildRightPreviewCardHtml(null, "", currency, state)}
+          ${buildRightPreviewCardHtml(null, "", 0, currency, state)}
         </div>
 
         <div class="bg-panel border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -649,7 +695,13 @@ export function renderGuestPortal(container, state, helpers) {
   const tierTrigger = document.getElementById("gb-tier-trigger");
   const tierLabel = document.getElementById("gb-tier-label");
   const tierMenu = document.getElementById("gb-tier-menu");
-  const roomSelect = document.getElementById("gb-room");
+
+  const roomWrapper = document.getElementById("gb-room-wrapper");
+  const roomInput = document.getElementById("gb-room");
+  const roomTrigger = document.getElementById("gb-room-trigger");
+  const roomLabel = document.getElementById("gb-room-label");
+  const roomMenu = document.getElementById("gb-room-menu");
+
   const rightPreview = document.getElementById("right-room-preview");
   const availCountEl = document.getElementById("gb-avail-count");
   const inInput = document.getElementById("gb-in");
@@ -662,12 +714,16 @@ export function renderGuestPortal(container, state, helpers) {
   let isSubmittingForm = false;
 
   function getSelectedRoom() {
-    if (!tierInput?.value || roomSelect?.disabled || !roomSelect?.value) return null;
-    return currentTierRooms.find((r) => r.id === roomSelect.value) || null;
+    if (!tierInput?.value || roomTrigger?.disabled || !roomInput?.value) return null;
+    return currentTierRooms.find((r) => r.id === roomInput.value) || null;
   }
 
   function closeTierMenu() {
     if (tierMenu) tierMenu.classList.add("hidden");
+  }
+
+  function closeRoomMenu() {
+    if (roomMenu) roomMenu.classList.add("hidden");
   }
 
   function bindTierMenuButtons() {
@@ -678,6 +734,29 @@ export function renderGuestPortal(container, state, helpers) {
         if (tierInput) tierInput.value = chosenTier;
         closeTierMenu();
         rebuildRoomOptionsForTier("");
+      };
+    });
+  }
+
+  function bindRoomMenuButtons() {
+    if (!roomMenu) return;
+    roomMenu.querySelectorAll("[data-room-value]").forEach((btn) => {
+      btn.onclick = () => {
+        const chosenRoomId = btn.dataset.roomValue || "";
+        if (roomInput) roomInput.value = chosenRoomId;
+        closeRoomMenu();
+        syncRoomTriggerDisplay();
+        const selected = getSelectedRoom();
+        if (rightPreview) {
+          rightPreview.innerHTML = buildRightPreviewCardHtml(
+            selected,
+            tierInput?.value || "",
+            currentTierRooms.length,
+            currency,
+            state
+          );
+        }
+        updateSummary();
       };
     });
   }
@@ -705,6 +784,45 @@ export function renderGuestPortal(container, state, helpers) {
     if (tierMenu) {
       tierMenu.innerHTML = buildTierDropdownItemsHtml(currentTiers, selectedTier, currency, state);
       bindTierMenuButtons();
+    }
+  }
+
+  function syncRoomTriggerDisplay() {
+    const selectedTier = String(tierInput?.value || "").trim();
+    const selectedRoomId = String(roomInput?.value || "").trim();
+    const isEnabled = Boolean(selectedTier) && currentTierRooms.length > 0;
+
+    if (roomTrigger) {
+      roomTrigger.disabled = !isEnabled;
+    }
+
+    if (roomLabel) {
+      if (!selectedTier) {
+        roomLabel.textContent = "Select a tier first to view available rooms";
+        roomLabel.className = "truncate text-slate-400";
+      } else if (currentTierRooms.length === 0) {
+        roomLabel.textContent = `No rooms available in ${selectedTier} tier`;
+        roomLabel.className = "truncate text-slate-400";
+      } else if (!selectedRoomId) {
+        roomLabel.textContent = "-- Choose an available room --";
+        roomLabel.className = "truncate text-slate-400";
+      } else {
+        const match = currentTierRooms.find((r) => r.id === selectedRoomId);
+        roomLabel.textContent = match
+          ? `Room ${match.roomNumber} (${currency}${Number(match.rate || 0).toLocaleString()} / night)`
+          : "-- Choose an available room --";
+        roomLabel.className = match ? "truncate text-white" : "truncate text-slate-400";
+      }
+    }
+
+    if (roomMenu) {
+      roomMenu.innerHTML = buildRoomDropdownItemsHtml(
+        currentTierRooms,
+        selectedRoomId,
+        selectedTier,
+        currency
+      );
+      bindRoomMenuButtons();
     }
   }
 
@@ -741,16 +859,15 @@ export function renderGuestPortal(container, state, helpers) {
 
   function rebuildRoomOptionsForTier(preferredRoomId = "") {
     const selectedTier = String(tierInput?.value || "").trim();
+    closeRoomMenu();
     syncTierTriggerDisplay();
 
     if (!selectedTier) {
       currentTierRooms = [];
-      if (roomSelect) {
-        roomSelect.disabled = true;
-        roomSelect.innerHTML = `<option value="">Select a tier first to view available rooms</option>`;
-      }
+      if (roomInput) roomInput.value = "";
+      syncRoomTriggerDisplay();
       if (rightPreview) {
-        rightPreview.innerHTML = buildRightPreviewCardHtml(null, "", currency, state);
+        rightPreview.innerHTML = buildRightPreviewCardHtml(null, "", 0, currency, state);
       }
       updateSummary();
       return;
@@ -758,29 +875,25 @@ export function renderGuestPortal(container, state, helpers) {
 
     currentTierRooms = currentAvailableRooms.filter((r) => getRoomTierName(r) === selectedTier);
 
-    if (roomSelect) {
-      if (currentTierRooms.length === 0) {
-        roomSelect.disabled = true;
-        roomSelect.innerHTML = `<option value="">No rooms available in ${escapeHtml(selectedTier)} tier</option>`;
+    if (roomInput) {
+      if (preferredRoomId && currentTierRooms.some((r) => r.id === preferredRoomId)) {
+        roomInput.value = preferredRoomId;
       } else {
-        roomSelect.disabled = false;
-        roomSelect.innerHTML =
-          `<option value="">-- Choose an available room --</option>` +
-          currentTierRooms
-            .map(
-              (r) =>
-                `<option value="${r.id}">Room ${escapeHtml(r.roomNumber)} (${currency}${Number(r.rate).toLocaleString()} / night)</option>`
-            )
-            .join("");
-        if (preferredRoomId && currentTierRooms.some((r) => r.id === preferredRoomId)) {
-          roomSelect.value = preferredRoomId;
-        }
+        roomInput.value = "";
       }
     }
 
+    syncRoomTriggerDisplay();
+
     const activeRoom = getSelectedRoom();
     if (rightPreview) {
-      rightPreview.innerHTML = buildRightPreviewCardHtml(activeRoom, selectedTier, currency, state);
+      rightPreview.innerHTML = buildRightPreviewCardHtml(
+        activeRoom,
+        selectedTier,
+        currentTierRooms.length,
+        currency,
+        state
+      );
     }
     updateSummary();
   }
@@ -803,7 +916,7 @@ export function renderGuestPortal(container, state, helpers) {
     }
 
     const previousTier = tierInput?.value || "";
-    const previousRoomId = roomSelect?.value || "";
+    const previousRoomId = roomInput?.value || "";
 
     currentAvailableRooms = [...rooms]
       .filter((r) => isRoomAvailableForDates(r, bookings, inInput?.value, outInput?.value))
@@ -831,7 +944,16 @@ export function renderGuestPortal(container, state, helpers) {
   if (tierTrigger) {
     tierTrigger.onclick = () => {
       if (tierTrigger.disabled || !tierMenu) return;
+      closeRoomMenu();
       tierMenu.classList.toggle("hidden");
+    };
+  }
+
+  if (roomTrigger) {
+    roomTrigger.onclick = () => {
+      if (roomTrigger.disabled || !roomMenu) return;
+      closeTierMenu();
+      roomMenu.classList.toggle("hidden");
     };
   }
 
@@ -839,17 +961,10 @@ export function renderGuestPortal(container, state, helpers) {
     if (tierWrapper && !tierWrapper.contains(e.target)) {
       closeTierMenu();
     }
+    if (roomWrapper && !roomWrapper.contains(e.target)) {
+      closeRoomMenu();
+    }
   });
-
-  if (roomSelect) {
-    roomSelect.onchange = () => {
-      const selected = getSelectedRoom();
-      if (rightPreview) {
-        rightPreview.innerHTML = buildRightPreviewCardHtml(selected, tierInput?.value || "", currency, state);
-      }
-      updateSummary();
-    };
-  }
 
   if (inInput) inInput.onchange = refreshAvailableRoomsForDates;
   if (outInput) outInput.onchange = refreshAvailableRoomsForDates;
