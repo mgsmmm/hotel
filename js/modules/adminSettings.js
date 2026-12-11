@@ -9,7 +9,6 @@ import {
   escapeAttr,
   getTierKey,
   getTierPreviewDocId,
-  findTierPreviewRecord,
   compressImageFileToDataUrl
 } from "./roomGrid.js";
 
@@ -91,7 +90,7 @@ function getNextRoomForTier(tierName, rooms = []) {
         return {
           roomNumber: String(candidate),
           floor: range.floor,
-          rangeLabel: `${range.min}–${lastRange.max}`,
+          rangeLabel: `${range.min}–${range.max}`,
           full: false
         };
       }
@@ -141,7 +140,6 @@ export function renderAdminSettings(container, appState, helpers) {
     ])
   );
   const allTiers = roomDerivedTiers.length > 0 ? roomDerivedTiers : FALLBACK_TIERS;
-  const defaultTierForModal = allTiers[0] || "Standard Room";
 
   container.innerHTML = `
     <div class="space-y-6 max-w-6xl">
@@ -255,65 +253,19 @@ export function renderAdminSettings(container, appState, helpers) {
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Tier Previews &amp; Catalog</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Admin-only tier images, specs, descriptions, amenity tags, and badges synced across room tiers.
-            </p>
-          </div>
-          <button type="button" data-edit-tier-preview="${escapeAttr(defaultTierForModal)}"
-            class="px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-600 dark:text-sky-300 text-xs font-semibold transition cursor-pointer shrink-0">
-            Edit Tier Preview
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${allTiers
-            .map((tierName) => {
-              const prev = findTierPreviewRecord(appState, tierName) || {};
-              const amenitiesList = Array.isArray(prev.amenities)
-                ? prev.amenities
-                : typeof prev.amenities === "string"
-                ? prev.amenities.split(",").map((s) => s.trim()).filter(Boolean)
-                : [];
-              return `
-                <div class="p-3.5 rounded-xl bg-obsidian border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2.5">
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeAttr(tierName)}</span>
-                      ${
-                        prev.badge
-                          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30 font-medium">${escapeAttr(prev.badge)}</span>`
-                          : ""
-                      }
-                    </div>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                      ${escapeAttr(prev.specs || "Default tier specs")}
-                    </p>
-                    <p class="text-[10px] text-slate-400 mt-0.5 truncate">
-                      ${amenitiesList.length > 0 ? escapeAttr(amenitiesList.join(" • ")) : "No custom amenity tags"}
-                    </p>
-                  </div>
-                  <button type="button" data-edit-tier-preview="${escapeAttr(tierName)}"
-                    class="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-sky-500/20 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-300 shrink-0 cursor-pointer transition">
-                    Edit
-                  </button>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-
-      <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Room Category Nightly Rates</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Update nightly rates across all rooms in each category.</p>
           </div>
-          <button type="button" id="btn-open-add-room-modal"
-            class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition cursor-pointer shrink-0">
-            + Rooms
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="btn-open-tier-preview-modal"
+              class="px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-600 dark:text-sky-300 text-xs font-semibold transition cursor-pointer">
+              Edit Tier Preview
+            </button>
+            <button type="button" id="btn-open-add-room-modal"
+              class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition cursor-pointer">
+              + Rooms
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -405,32 +357,11 @@ export function renderAdminSettings(container, appState, helpers) {
     </div>
   `;
 
-  container.querySelectorAll("[data-edit-tier-preview]").forEach((btn) => {
-    btn.onclick = () => {
-      const initialTier = btn.dataset.editTierPreview || allTiers[0] || "Standard Room";
-      let selectedTier = allTiers.includes(initialTier) ? initialTier : allTiers[0] || "Standard Room";
+  const openTierPreviewBtn = container.querySelector("#btn-open-tier-preview-modal");
+  if (openTierPreviewBtn && typeof helpers?.openModal === "function") {
+    openTierPreviewBtn.addEventListener("click", () => {
+      let selectedTier = allTiers[0] || "Standard Room";
       let selectedImage = "";
-
-      function readTierFields(tierName) {
-        const existing = findTierPreviewRecord(appState, tierName) || {};
-        const amenitiesText = Array.isArray(existing.amenities)
-          ? existing.amenities.join(", ")
-          : typeof existing.amenities === "string"
-          ? existing.amenities
-          : "";
-        const imgSrc = String(existing.imageUrl || existing.image || existing.photoUrl || "").trim();
-        return {
-          imageSrc: imgSrc,
-          isDataUrl: imgSrc.startsWith("data:"),
-          specs: String(existing.specs || "").trim(),
-          description: String(existing.description || "").trim(),
-          amenitiesText,
-          badge: String(existing.badge || "").trim()
-        };
-      }
-
-      const startData = readTierFields(selectedTier);
-      selectedImage = startData.imageSrc;
 
       helpers.openModal(`
         <div class="space-y-4 max-h-[85vh] overflow-y-auto pr-1">
@@ -459,7 +390,7 @@ export function renderAdminSettings(container, appState, helpers) {
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tier Image (URL or Upload)</label>
               <div class="flex flex-col sm:flex-row gap-2">
-                <input id="tp-url" type="text" value="${escapeAttr(startData.isDataUrl ? "" : startData.imageSrc)}"
+                <input id="tp-url" type="text" value=""
                   placeholder="Paste image URL or upload from device..."
                   class="flex-1 px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
                 <label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 text-center cursor-pointer shrink-0">
@@ -472,16 +403,15 @@ export function renderAdminSettings(container, appState, helpers) {
                 </button>
               </div>
               <div class="mt-2 rounded-xl overflow-hidden bg-obsidian border border-slate-800 h-32 flex items-center justify-center">
-                <img id="tp-img" src="${escapeAttr(startData.imageSrc)}" alt="Tier Preview"
-                  class="w-full h-full object-cover ${startData.imageSrc ? "" : "hidden"}"
+                <img id="tp-img" src="" alt="Tier Preview" class="w-full h-full object-cover hidden"
                   onerror="this.classList.add('hidden'); document.getElementById('tp-empty').classList.remove('hidden');" />
-                <span id="tp-empty" class="text-xs text-slate-500 ${startData.imageSrc ? "hidden" : ""}">No image set</span>
+                <span id="tp-empty" class="text-xs text-slate-500">No image set</span>
               </div>
             </div>
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Specs Line</label>
-              <input id="tp-specs" type="text" value="${escapeAttr(startData.specs)}"
+              <input id="tp-specs" type="text" value=""
                 placeholder="e.g. 1 Queen Bed • Up to 2 Guests • 24 sqm"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
@@ -489,19 +419,19 @@ export function renderAdminSettings(container, appState, helpers) {
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Description</label>
               <textarea id="tp-desc" rows="2"
-                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">${escapeAttr(startData.description)}</textarea>
+                class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white"></textarea>
             </div>
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Amenity Tags (Comma-Separated)</label>
-              <input id="tp-amenities" type="text" value="${escapeAttr(startData.amenitiesText)}"
+              <input id="tp-amenities" type="text" value=""
                 placeholder="Free Wi-Fi, Smart TV, Air Conditioning, En-suite Shower"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
 
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Preview Badge</label>
-              <input id="tp-badge" type="text" value="${escapeAttr(startData.badge)}"
+              <input id="tp-badge" type="text" value=""
                 placeholder="e.g. Cozy & Essential"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
@@ -542,14 +472,6 @@ export function renderAdminSettings(container, appState, helpers) {
       if (tierSelect) {
         tierSelect.onchange = () => {
           selectedTier = tierSelect.value;
-          const data = readTierFields(selectedTier);
-          if (urlInput) urlInput.value = data.isDataUrl ? "" : data.imageSrc;
-          if (fileInput) fileInput.value = "";
-          if (specsInput) specsInput.value = data.specs;
-          if (descInput) descInput.value = data.description;
-          if (amenitiesInput) amenitiesInput.value = data.amenitiesText;
-          if (badgeInput) badgeInput.value = data.badge;
-          setPreviewImg(data.imageSrc);
         };
       }
 
@@ -607,7 +529,6 @@ export function renderAdminSettings(container, appState, helpers) {
           updatedAt: nowIso
         };
 
-        // 1. Save into audit_logs with structured previewData (proven working in Firebase!)
         const auditEntry = {
           action: "Updated Tier Preview",
           target: tierName,
@@ -628,7 +549,6 @@ export function renderAdminSettings(container, appState, helpers) {
           console.error("Failed saving tier preview to audit_logs:", err);
         }
 
-        // 2. Also update local appState.roomPreviews
         if (!Array.isArray(appState.roomPreviews)) {
           appState.roomPreviews = [];
         }
@@ -644,7 +564,6 @@ export function renderAdminSettings(container, appState, helpers) {
           appState.roomPreviews.push(payload);
         }
 
-        // 3. Best-effort sync onto matching `rooms` docs
         const matchingRooms = (appState.rooms || []).filter(
           (r) => getTierKey(r).toLowerCase() === tierName.toLowerCase()
         );
@@ -671,8 +590,8 @@ export function renderAdminSettings(container, appState, helpers) {
         helpers.closeModal();
         renderAdminSettings(container, appState, helpers);
       };
-    };
-  });
+    });
+  }
 
   const openAddRoomBtn = container.querySelector("#btn-open-add-room-modal");
   if (openAddRoomBtn && typeof helpers?.openModal === "function") {
