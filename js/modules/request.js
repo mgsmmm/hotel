@@ -162,17 +162,19 @@ export function renderRequests(container, state, helpers, params = {}) {
 
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Quantity</label>
-            <div class="flex items-center gap-2">
-              <button type="button" id="sr-qty-dec"
-                class="px-3 py-2.5 rounded-xl bg-obsidian hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-sky-300 transition cursor-pointer shrink-0">
-                − 1
-              </button>
+            <div class="flex items-center rounded-xl bg-obsidian border border-slate-700 focus-within:border-sky-400 overflow-hidden">
               <input id="sr-qty" type="number" min="1" value="1"
-                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm font-mono text-center text-white focus:outline-none focus:border-sky-400" />
-              <button type="button" id="sr-qty-inc"
-                class="px-3 py-2.5 rounded-xl bg-obsidian hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-sky-300 transition cursor-pointer shrink-0">
-                + 1
-              </button>
+                class="w-full px-3.5 py-2.5 bg-transparent text-sm font-mono text-white focus:outline-none" />
+              <div class="flex flex-col border-l border-slate-700 divide-y divide-slate-700 shrink-0">
+                <button type="button" id="sr-qty-inc" title="Increase quantity (+1)" aria-label="Increase quantity by 1"
+                  class="px-2.5 py-1 hover:bg-slate-800 text-[9px] leading-none text-sky-300 transition cursor-pointer">
+                  ▲
+                </button>
+                <button type="button" id="sr-qty-dec" title="Decrease quantity (-1)" aria-label="Decrease quantity by 1"
+                  class="px-2.5 py-1 hover:bg-slate-800 text-[9px] leading-none text-sky-300 transition cursor-pointer">
+                  ▼
+                </button>
+              </div>
             </div>
           </div>
 
