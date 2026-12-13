@@ -27,15 +27,24 @@ async function postRequestChargeToFolio(req, user, currency) {
   const chargeAmount = Number(req.amount || 0);
   if (chargeAmount <= 0 || req.billedToFolio || !req.bookingId) return false;
 
+  const qty = Math.max(1, parseInt(req.qty ?? 1, 10) || 1);
+  const unitPrice =
+    Number(req.unitPrice) > 0
+      ? Number(req.unitPrice)
+      : Math.round((chargeAmount / qty) * 100) / 100;
+
   const nowIso = new Date().toISOString();
   await createRecord("folio_items", {
     bookingId: req.bookingId,
     roomNumber: req.roomNumber,
     guestName: req.guestName || "",
-    description: `Guest Request: ${req.requestType}`,
+    description:
+      qty > 1
+        ? `Guest Request: ${req.requestType} (x${qty})`
+        : `Guest Request: ${req.requestType}`,
     amount: chargeAmount,
-    unitPrice: chargeAmount,
-    qty: 1,
+    unitPrice,
+    qty,
     category: "guest_request",
     addedBy: user.name,
     addedByRole: user.role,
@@ -53,7 +62,7 @@ async function postRequestChargeToFolio(req, user, currency) {
   await createRecord("audit_logs", {
     action: "Posted Guest Request Charge",
     target: `Room ${req.roomNumber} (${req.guestName})`,
-    details: `${req.requestType} (+${fmtMoney(currency, chargeAmount)} added to folio)`,
+    details: `${req.requestType}${qty > 1 ? ` ×${qty}` : ""} (+${fmtMoney(currency, chargeAmount)} added to folio)`,
     actorName: user.name,
     actorUsername: user.username,
     actorRole: user.role,
@@ -98,6 +107,19 @@ export function renderRequests(container, state, helpers, params = {}) {
   const defaultBookingId = params?.bookingId || activeBookings[0]?.id || "";
 
   container.innerHTML = `
+    <style>
+      #sr-amount::-webkit-outer-spin-button,
+      #sr-amount::-webkit-inner-spin-button,
+      #sr-qty::-webkit-outer-spin-button,
+      #sr-qty::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      #sr-amount,
+      #sr-qty {
+        -moz-appearance: textfield;
+      }
+    </style>
     <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch">
       <div class="lg:col-span-5 bg-panel border border-slate-800 rounded-2xl p-6 h-fit shadow-xl">
         <div class="flex items-center justify-between mb-3">
@@ -139,8 +161,27 @@ export function renderRequests(container, state, helpers, params = {}) {
           </div>
 
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Add-On Charge (${currency})</label>
-            <input id="sr-amount" type="number" min="0" step="0.01" value="0"
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Quantity</label>
+            <div class="flex items-center gap-2">
+              <button type="button" id="sr-qty-dec"
+                class="px-3 py-2.5 rounded-xl bg-obsidian hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-sky-300 transition cursor-pointer shrink-0">
+                − 1
+              </button>
+              <input id="sr-qty" type="number" min="1" value="1"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm font-mono text-center text-white focus:outline-none focus:border-sky-400" />
+              <button type="button" id="sr-qty-inc"
+                class="px-3 py-2.5 rounded-xl bg-obsidian hover:bg-slate-800 border border-slate-700 text-xs font-mono font-semibold text-sky-300 transition cursor-pointer shrink-0">
+                + 1
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Add-On Charge (${currency})</label>
+              <span id="sr-unit-hint" class="text-[11px] font-mono text-slate-400">${currency}0.00 / item</span>
+            </div>
+            <input id="sr-amount" type="number" min="0" step="any" value="0"
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm font-mono text-white focus:outline-none focus:border-sky-400" />
           </div>
 
@@ -191,6 +232,7 @@ export function renderRequests(container, state, helpers, params = {}) {
                             : r.status === "in_progress"
                             ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
                             : "bg-amber-500/15 text-amber-300 border-amber-500/30";
+                        const itemQty = Math.max(1, parseInt(r.qty ?? 1, 10) || 1);
                         return `
                           <tr class="align-middle">
                             <td class="py-3.5 px-3">
@@ -198,7 +240,7 @@ export function renderRequests(container, state, helpers, params = {}) {
                               <p class="text-slate-400">${r.guestName}</p>
                             </td>
                             <td class="py-3.5 px-3">
-                              <p class="font-semibold text-slate-200">${r.requestType}</p>
+                              <p class="font-semibold text-slate-200">${r.requestType}${itemQty > 1 ? ` <span class="text-sky-300 font-mono">×${itemQty}</span>` : ""}</p>
                               <p class="text-slate-400 mt-0.5">${r.details}</p>
                               ${r.loggedBy ? `<p class="text-[10px] text-slate-500 mt-0.5">Logged by: ${r.loggedBy}</p>` : ""}
                             </td>
@@ -249,15 +291,79 @@ export function renderRequests(container, state, helpers, params = {}) {
 
   const bookingSelect = document.getElementById("sr-booking");
   const presetSelect = document.getElementById("sr-preset");
+  const qtyInput = document.getElementById("sr-qty");
+  const qtyDecBtn = document.getElementById("sr-qty-dec");
+  const qtyIncBtn = document.getElementById("sr-qty-inc");
   const amountInput = document.getElementById("sr-amount");
+  const unitHint = document.getElementById("sr-unit-hint");
   const detailsInput = document.getElementById("sr-details");
+
+  let unitPrice = Number(REQUEST_PRESETS[0]?.amount || 0);
+
+  function getSanitizedQty() {
+    const parsed = parseInt(qtyInput?.value, 10);
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+  }
+
+  function syncChargeFromQtyAndUnit() {
+    const qty = getSanitizedQty();
+    if (qtyInput) qtyInput.value = String(qty);
+    const total = Math.max(0, Math.round(unitPrice * qty * 100) / 100);
+    if (amountInput) amountInput.value = String(total);
+    if (unitHint) unitHint.textContent = `${fmtMoney(currency, unitPrice)} / item`;
+  }
 
   if (presetSelect && amountInput) {
     presetSelect.onchange = () => {
       const preset = REQUEST_PRESETS[Number(presetSelect.value)] || REQUEST_PRESETS[0];
-      amountInput.value = Number(preset.amount || 0);
+      unitPrice = Math.max(0, Number(preset.amount || 0));
+      syncChargeFromQtyAndUnit();
     };
   }
+
+  if (qtyDecBtn) {
+    qtyDecBtn.onclick = () => {
+      const nextQty = Math.max(1, getSanitizedQty() - 1);
+      if (qtyInput) qtyInput.value = String(nextQty);
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (qtyIncBtn) {
+    qtyIncBtn.onclick = () => {
+      const nextQty = getSanitizedQty() + 1;
+      if (qtyInput) qtyInput.value = String(nextQty);
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (qtyInput) {
+    qtyInput.oninput = () => {
+      const raw = qtyInput.value.trim();
+      if (raw === "") {
+        if (amountInput) amountInput.value = "0";
+        return;
+      }
+      const parsed = parseInt(raw, 10);
+      const qty = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+      const total = Math.max(0, Math.round(unitPrice * qty * 100) / 100);
+      if (amountInput) amountInput.value = String(total);
+    };
+    qtyInput.onblur = () => {
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (amountInput) {
+    amountInput.oninput = () => {
+      const qty = getSanitizedQty();
+      const enteredTotal = Math.max(0, Number(amountInput.value || 0));
+      unitPrice = qty > 0 ? Math.round((enteredTotal / qty) * 100) / 100 : enteredTotal;
+      if (unitHint) unitHint.textContent = `${fmtMoney(currency, unitPrice)} / item`;
+    };
+  }
+
+  syncChargeFromQtyAndUnit();
 
   document.getElementById("staff-request-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -266,7 +372,8 @@ export function renderRequests(container, state, helpers, params = {}) {
 
     const preset = REQUEST_PRESETS[Number(presetSelect?.value)] || REQUEST_PRESETS[0];
     const details = detailsInput?.value.trim() || "";
-    const amount = Math.max(0, Number(amountInput?.value ?? preset.amount ?? 0));
+    const qty = getSanitizedQty();
+    const amount = Math.max(0, Number(amountInput?.value ?? unitPrice * qty ?? 0));
     const nowIso = new Date().toISOString();
 
     const createdReq = await createRecord("guest_requests", {
@@ -277,6 +384,8 @@ export function renderRequests(container, state, helpers, params = {}) {
       category: preset.category,
       requestType: preset.label,
       details,
+      qty,
+      unitPrice,
       amount,
       billedToFolio: false,
       status: "pending",
@@ -288,7 +397,7 @@ export function renderRequests(container, state, helpers, params = {}) {
     await createRecord("audit_logs", {
       action: "Logged Guest Request",
       target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
-      details: `${preset.label} — ${details}${amount > 0 ? ` (${fmtMoney(currency, amount)})` : ""}`,
+      details: `${preset.label}${qty > 1 ? ` ×${qty}` : ""} — ${details}${amount > 0 ? ` (${fmtMoney(currency, amount)})` : ""}`,
       actorName: user.name,
       actorUsername: user.username,
       actorRole: user.role,
@@ -300,6 +409,8 @@ export function renderRequests(container, state, helpers, params = {}) {
     }
 
     if (detailsInput) detailsInput.value = "";
+    if (qtyInput) qtyInput.value = "1";
+    syncChargeFromQtyAndUnit();
   });
 
   container.querySelectorAll("[data-req-progress]").forEach((btn) => {
