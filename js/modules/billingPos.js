@@ -16,6 +16,39 @@ const CHARGE_CATEGORY_LABELS = {
   damage_fee: "Incident / Damage Fee"
 };
 
+const POS_CATEGORY_ITEMS = {
+  food_beverage: [
+    { label: "Club Sandwich + Iced Tea", amount: 350 },
+    { label: "Breakfast Set", amount: 450 },
+    { label: "Bottled Water / Soft Drink", amount: 80 },
+    { label: "Custom Item", amount: 0 }
+  ],
+  minibar: [
+    { label: "Assorted Snacks / Chips", amount: 120 },
+    { label: "Canned Soda / Juice", amount: 90 },
+    { label: "Beer / Beverage", amount: 160 },
+    { label: "Custom Item", amount: 0 }
+  ],
+  laundry: [
+    { label: "Wash & Fold (Per Load)", amount: 250 },
+    { label: "Pressing / Ironing (Per Piece)", amount: 120 },
+    { label: "Express Same-Day Service", amount: 350 },
+    { label: "Custom Item", amount: 0 }
+  ],
+  extra_bed: [
+    { label: "Extra Folding Bed", amount: 800 },
+    { label: "Extra Towels & Pillows", amount: 150 },
+    { label: "Extra Blanket Set", amount: 200 },
+    { label: "Custom Item", amount: 0 }
+  ],
+  damage_fee: [
+    { label: "Stained Linen / Towel Fee", amount: 500 },
+    { label: "Broken Glassware / Mug", amount: 300 },
+    { label: "Lost Room Keycard", amount: 400 },
+    { label: "Custom Item", amount: 0 }
+  ]
+};
+
 export function renderBillingPos(container, state, helpers, params = {}) {
   const { user, rooms = [], bookings = [], folioItems = [], settings = [] } = state;
   const currency = settings[0]?.currency || "₱";
@@ -68,7 +101,23 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     amountPaid: paidSoFar
   });
 
+  const initialCat = "food_beverage";
+  const initialCatItems = POS_CATEGORY_ITEMS[initialCat] || [];
+
   container.innerHTML = `
+    <style>
+      #pos-amount::-webkit-outer-spin-button,
+      #pos-amount::-webkit-inner-spin-button,
+      #pos-qty::-webkit-outer-spin-button,
+      #pos-qty::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      #pos-amount,
+      #pos-qty {
+        -moz-appearance: textfield;
+      }
+    </style>
     <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6">
       <div class="lg:col-span-5 flex flex-col gap-5 min-h-0 lg:overflow-y-auto">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5 shrink-0">
@@ -96,20 +145,51 @@ export function renderBillingPos(container, state, helpers, params = {}) {
             <div>
               <label class="block text-xs text-slate-400 mb-1">Charge Category</label>
               <select id="pos-cat" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
-                <option value="food_beverage">Food & Beverage / Room Service</option>
+                <option value="food_beverage">Food & Beverage</option>
                 <option value="minibar">Minibar</option>
-                <option value="laundry">Laundry & Pressing</option>
+                <option value="laundry">Laundry</option>
                 <option value="extra_bed">Extra Bed / Towels</option>
-                <option value="damage_fee">Incident / Damage Fee</option>
+                <option value="damage_fee">Damage Fee</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Select Item</label>
+              <select id="pos-item-select" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white">
+                ${initialCatItems
+                  .map(
+                    (it, idx) =>
+                      `<option value="${idx}">${it.label}${it.amount > 0 ? ` (${currency}${it.amount.toLocaleString()})` : ""}</option>`
+                  )
+                  .join("")}
               </select>
             </div>
             <div>
               <label class="block text-xs text-slate-400 mb-1">Item Description</label>
-              <input id="pos-desc" required maxlength="100" placeholder="e.g. Club Sandwich + Iced Tea" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <input id="pos-desc" required maxlength="100" value="${initialCatItems[0]?.label || ""}" placeholder="e.g. Club Sandwich + Iced Tea" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Amount (${currency})</label>
-              <input id="pos-amount" type="number" min="1" step="0.01" required placeholder="350" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <label class="block text-xs text-slate-400 mb-1">Quantity</label>
+              <div class="flex items-center rounded-lg bg-obsidian border border-slate-700 focus-within:border-sky-400 overflow-hidden">
+                <input id="pos-qty" type="number" min="1" value="1"
+                  class="w-full px-3 py-2 bg-transparent text-sm font-mono text-white focus:outline-none" />
+                <div class="flex flex-col border-l border-slate-700 divide-y divide-slate-700 shrink-0">
+                  <button type="button" id="pos-qty-inc" title="Increase quantity (+1)" aria-label="Increase quantity by 1"
+                    class="px-2.5 py-1 hover:bg-slate-800 text-[9px] leading-none text-sky-300 transition cursor-pointer">
+                    ▲
+                  </button>
+                  <button type="button" id="pos-qty-dec" title="Decrease quantity (-1)" aria-label="Decrease quantity by 1"
+                    class="px-2.5 py-1 hover:bg-slate-800 text-[9px] leading-none text-sky-300 transition cursor-pointer">
+                    ▼
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs text-slate-400">Amount (${currency})</label>
+                <span id="pos-unit-hint" class="text-[11px] font-mono text-slate-400">${currency}0.00 / item</span>
+              </div>
+              <input id="pos-amount" type="number" min="0.01" step="any" required value="${initialCatItems[0]?.amount || ""}" placeholder="350" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm font-mono text-white focus:outline-none focus:border-sky-400" />
             </div>
             <button type="submit" id="pos-submit-btn" ${!selectedBooking ? "disabled" : ""}
               class="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-semibold text-xs cursor-pointer">
@@ -167,7 +247,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                           (f) => `
                           <div class="flex items-center justify-between p-3 rounded-xl bg-obsidian/70 border border-slate-800 text-xs ${f.voided ? "opacity-45 line-through" : ""}">
                             <div>
-                              <p class="font-medium text-slate-200">${f.description}</p>
+                              <p class="font-medium text-slate-200">${f.description}${Number(f.qty || 1) > 1 ? ` <span class="text-sky-300 font-mono">×${Number(f.qty)}</span>` : ""}</p>
                               <p class="text-[11px] text-slate-500">Added by ${f.addedBy || "Staff"}${f.voided ? ` • Voided by ${f.voidedBy || "Staff"}` : ""}</p>
                             </div>
                             <div class="flex items-center gap-3">
@@ -254,6 +334,127 @@ export function renderBillingPos(container, state, helpers, params = {}) {
     sel.onchange = () => helpers.navigateTo("billingPos", { bookingId: sel.value });
   }
 
+  const catSelect = document.getElementById("pos-cat");
+  const itemSelect = document.getElementById("pos-item-select");
+  const descInput = document.getElementById("pos-desc");
+  const qtyInput = document.getElementById("pos-qty");
+  const qtyIncBtn = document.getElementById("pos-qty-inc");
+  const qtyDecBtn = document.getElementById("pos-qty-dec");
+  const amountInput = document.getElementById("pos-amount");
+  const unitHint = document.getElementById("pos-unit-hint");
+
+  let unitPrice = Number(initialCatItems[0]?.amount || 0);
+
+  function getSanitizedQty() {
+    const parsed = parseInt(qtyInput?.value, 10);
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+  }
+
+  function formatUnitHint(val) {
+    return `${currency}${Number(val || 0).toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })} / item`;
+  }
+
+  function syncChargeFromQtyAndUnit() {
+    const qty = getSanitizedQty();
+    if (qtyInput) qtyInput.value = String(qty);
+    const total = Math.max(0, Math.round(unitPrice * qty * 100) / 100);
+    if (amountInput) amountInput.value = total > 0 ? String(total) : "";
+    if (unitHint) unitHint.textContent = formatUnitHint(unitPrice);
+  }
+
+  function populateItemsForCategory(catKey) {
+    const list = POS_CATEGORY_ITEMS[catKey] || [];
+    if (itemSelect) {
+      itemSelect.innerHTML = list
+        .map(
+          (it, idx) =>
+            `<option value="${idx}">${it.label}${it.amount > 0 ? ` (${currency}${it.amount.toLocaleString()})` : ""}</option>`
+        )
+        .join("");
+    }
+    const first = list[0];
+    if (first && first.label !== "Custom Item") {
+      if (descInput) descInput.value = first.label;
+      unitPrice = Number(first.amount || 0);
+    } else {
+      if (descInput) descInput.value = "";
+      unitPrice = 0;
+    }
+    syncChargeFromQtyAndUnit();
+  }
+
+  if (catSelect) {
+    catSelect.onchange = () => {
+      populateItemsForCategory(catSelect.value);
+    };
+  }
+
+  if (itemSelect) {
+    itemSelect.onchange = () => {
+      const catKey = catSelect?.value || initialCat;
+      const list = POS_CATEGORY_ITEMS[catKey] || [];
+      const chosen = list[Number(itemSelect.value)];
+      if (!chosen) return;
+      if (chosen.label === "Custom Item") {
+        if (descInput) {
+          descInput.value = "";
+          descInput.focus();
+        }
+        unitPrice = 0;
+      } else {
+        if (descInput) descInput.value = chosen.label;
+        unitPrice = Number(chosen.amount || 0);
+      }
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (qtyIncBtn) {
+    qtyIncBtn.onclick = () => {
+      const nextQty = getSanitizedQty() + 1;
+      if (qtyInput) qtyInput.value = String(nextQty);
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (qtyDecBtn) {
+    qtyDecBtn.onclick = () => {
+      const nextQty = Math.max(1, getSanitizedQty() - 1);
+      if (qtyInput) qtyInput.value = String(nextQty);
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (qtyInput) {
+    qtyInput.oninput = () => {
+      const raw = qtyInput.value.trim();
+      if (raw === "") {
+        if (amountInput) amountInput.value = "";
+        return;
+      }
+      const qty = getSanitizedQty();
+      const total = Math.max(0, Math.round(unitPrice * qty * 100) / 100);
+      if (amountInput) amountInput.value = total > 0 ? String(total) : "";
+    };
+    qtyInput.onblur = () => {
+      syncChargeFromQtyAndUnit();
+    };
+  }
+
+  if (amountInput) {
+    amountInput.oninput = () => {
+      const qty = getSanitizedQty();
+      const enteredTotal = Math.max(0, Number(amountInput.value || 0));
+      unitPrice = qty > 0 ? Math.round((enteredTotal / qty) * 100) / 100 : enteredTotal;
+      if (unitHint) unitHint.textContent = formatUnitHint(unitPrice);
+    };
+  }
+
+  if (unitHint) unitHint.textContent = formatUnitHint(unitPrice);
+
   let isPostingCharge = false;
   let voidingItemId = null;
   let isSettlingBill = false;
@@ -272,22 +473,29 @@ export function renderBillingPos(container, state, helpers, params = {}) {
       }
 
       try {
-        const desc = document.getElementById("pos-desc").value.trim();
-        const amount = Number(document.getElementById("pos-amount").value);
-        const category = document.getElementById("pos-cat").value;
+        const baseDesc = descInput?.value.trim() || "";
+        const qty = getSanitizedQty();
+        const amount = Number(amountInput?.value);
+        const category = catSelect?.value || initialCat;
         const categoryLabel = CHARGE_CATEGORY_LABELS[category] || category;
         const roleLabel = ROLE_LABELS[user.role] || user.role;
 
-        if (!desc || !Number.isFinite(amount) || amount <= 0) {
+        if (!baseDesc || !Number.isFinite(amount) || amount <= 0) {
           alert("Please enter a valid description and positive amount.");
           return;
         }
 
+        const resolvedUnitPrice =
+          unitPrice > 0 ? unitPrice : Math.round((amount / qty) * 100) / 100;
+        const description = qty > 1 ? `${baseDesc} (x${qty})` : baseDesc;
+
         await createRecord("folio_items", {
           bookingId: selectedBooking.id,
           roomNumber: selectedBooking.roomNumber,
-          description: desc,
+          description,
           amount,
+          unitPrice: resolvedUnitPrice,
+          qty,
           category,
           addedBy: user.name,
           addedByRole: roleLabel,
@@ -298,12 +506,15 @@ export function renderBillingPos(container, state, helpers, params = {}) {
         await createRecord("audit_logs", {
           action: "Posted Charge",
           target: `Room ${selectedBooking.roomNumber} (${selectedBooking.guestName})`,
-          details: `${categoryLabel}: ${desc} — ${currency}${amount.toLocaleString()}`,
+          details: `${categoryLabel}: ${description} — ${currency}${amount.toLocaleString()}`,
           actorName: user.name,
           actorUsername: user.username,
           actorRole: roleLabel,
           createdAt: new Date().toISOString()
         });
+
+        if (qtyInput) qtyInput.value = "1";
+        populateItemsForCategory(category);
       } catch (err) {
         console.error("Failed to post charge:", err);
         alert(err?.message || "Failed to post charge.");
