@@ -122,11 +122,11 @@ export function renderReservations(container, state, helpers) {
           <table class="w-full text-left text-xs">
             <thead>
               <tr class="border-b border-slate-800 text-slate-400">
-                <th class="pb-3">Room</th>
-                <th class="pb-3">Guest</th>
-                <th class="pb-3">Stay & Billing</th>
-                <th class="pb-3">Status</th>
-                <th class="pb-3 text-right">Actions</th>
+                <th class="pb-3 pr-3 whitespace-nowrap">Room</th>
+                <th class="pb-3 px-3">Guest</th>
+                <th class="pb-3 px-3">Stay & Billing</th>
+                <th class="pb-3 px-3 w-28 whitespace-nowrap">Status</th>
+                <th class="pb-3 pl-3 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70">
@@ -154,26 +154,26 @@ export function renderReservations(container, state, helpers) {
                         });
 
                         return `
-                        <tr>
-                          <td class="py-3 font-bold text-white">Room ${b.roomNumber}</td>
-                          <td class="py-3">
+                        <tr class="align-middle">
+                          <td class="py-3 pr-3 font-bold text-white whitespace-nowrap">Room ${b.roomNumber}</td>
+                          <td class="py-3 px-3">
                             <p class="text-slate-200 font-medium">${b.guestName}</p>
                             <p class="text-slate-500">${b.guestPhone || ""}</p>
                             ${
                               isPwdSenior
-                                ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                                ? `<span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30 whitespace-nowrap">
                                     PWD / Senior (20% + VAT Exempt)
                                   </span>`
                                 : ""
                             }
                           </td>
-                          <td class="py-3 text-slate-300 space-y-0.5">
+                          <td class="py-3 px-3 text-slate-300 space-y-0.5">
                             <p>${b.checkIn} → ${b.checkOut} (${nights}n)</p>
                             <p class="text-[11px] text-slate-400">Total: <strong class="text-white font-mono">${fmtMoney(currency, calc.totalBill)}</strong> • Deposit/Paid: <span class="text-emerald-400 font-mono">${fmtMoney(currency, paidSoFar)}</span></p>
                             <p class="text-[11px] text-amber-300 font-semibold">Balance Due: <span class="font-mono">${fmtMoney(currency, calc.balanceDue)}</span></p>
                           </td>
-                          <td class="py-3">
-                            <span class="px-2 py-0.5 rounded-full text-[11px] border capitalize ${
+                          <td class="py-3 px-3 w-28 whitespace-nowrap">
+                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[11px] font-semibold border capitalize whitespace-nowrap shrink-0 ${
                               isCheckedIn
                                 ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
                                 : "bg-amber-500/15 text-amber-300 border-amber-500/30"
@@ -181,7 +181,7 @@ export function renderReservations(container, state, helpers) {
                               ${b.status.replace("_", " ")}
                             </span>
                           </td>
-                          <td class="py-3 text-right space-x-1 whitespace-nowrap">
+                          <td class="py-3 pl-3 text-right space-x-1 whitespace-nowrap">
                             ${
                               canAdjustUnpaid
                                 ? `<button data-adjust-b="${b.id}" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 cursor-pointer">Adjust</button>`
