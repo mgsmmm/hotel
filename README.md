@@ -16,10 +16,8 @@
 * `js/modules/guestPortal.js`
 * `js/modules/reports.js`
 * `js/modules/adminSettings.js`
+* `js/modules/request.js`
 
 **Accounts**
 
-* **Admin:** `mark123admin` / `mercado0919`
-* **Staff:** `mark123staff` / `mercado0919`
-* **Guest:** `mark123guest` / `mercado0919`
-* **Housekeeping:** `mark123housekeeping` / `mercado0919`
+* **Admin:** `mark123admin` / `admin2026`
