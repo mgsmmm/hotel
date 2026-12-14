@@ -407,12 +407,12 @@ export function renderReservations(container, state, helpers) {
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
-              <h3 class="text-base font-bold text-black">Adjust Unpaid Reservation</h3>
+              <h3 class="text-base font-bold text-white">Adjust Unpaid Reservation</h3>
               <p class="text-xs text-slate-400">
                 ${b.guestName} • Room ${b.roomNumber} (${b.checkIn} → ${b.checkOut})
               </p>
             </div>
-            <button type="button" id="close-adj-modal" class="text-xs text-slate-400 hover:text-black cursor-pointer">✕</button>
+            <button type="button" id="close-adj-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
 
           <form id="adjust-res-form" class="space-y-3.5">
@@ -420,18 +420,18 @@ export function renderReservations(container, state, helpers) {
               <div>
                 <label class="block text-xs text-sky-400 font-medium mb-1">Check-In Date</label>
                 <input id="adj-in" type="date" value="${b.checkIn}" required
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
               </div>
               <div>
                 <label class="block text-xs text-sky-400 font-medium mb-1">Check-Out Date</label>
                 <input id="adj-out" type="date" value="${b.checkOut}" required
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
               </div>
             </div>
 
             <div>
               <label class="block text-xs text-slate-400 mb-1">Assigned Room</label>
-              <select id="adj-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-black">
+              <select id="adj-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
                 ${candidateRooms
                   .map(
                     (r) =>
