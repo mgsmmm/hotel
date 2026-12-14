@@ -26,6 +26,8 @@ function isRoomAvailableExcludingBooking(room, bookings, checkIn, checkOut, excl
   return isRoomAvailableForDates(room, filteredBookings, checkIn, checkOut);
 }
 
+let resStatusFilter = "ALL"; // "ALL" | "reserved" | "checked_in"
+
 export function renderReservations(container, state, helpers) {
   const { user, rooms, bookings, settings } = state;
   const currency = settings[0]?.currency || "₱";
@@ -38,7 +40,9 @@ export function renderReservations(container, state, helpers) {
     .filter((r) => isRoomAvailableForDates(r, bookings, today, tomorrow))
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
-  const activeBookings = bookings.filter((b) => b.status !== "checked_out");
+  const activeBookings = bookings
+    .filter((b) => b.status !== "checked_out")
+    .filter((b) => resStatusFilter === "ALL" || String(b.status || "").toLowerCase() === resStatusFilter);
 
   container.innerHTML = `
     <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-5 items-start lg:items-stretch">
@@ -117,22 +121,32 @@ export function renderReservations(container, state, helpers) {
       </div>
 
       <div class="lg:col-span-2 bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col min-h-[360px] lg:min-h-0">
-        <h3 class="text-base font-bold text-white mb-4 shrink-0">Active & Upcoming Bookings</h3>
-        <div class="flex-1 min-h-0 overflow-auto">
-          <table class="w-full text-left text-xs">
-            <thead>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4 shrink-0">
+          <h3 class="text-base font-bold text-white">Active &amp; Upcoming Bookings</h3>
+          <div class="flex items-center gap-2">
+            <label for="res-status-filter" class="text-xs text-slate-400">Status:</label>
+            <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-white cursor-pointer">
+              <option value="ALL" ${resStatusFilter === "ALL" ? "selected" : ""}>All Active (${bookings.filter((b) => b.status !== "checked_out").length})</option>
+              <option value="reserved" ${resStatusFilter === "reserved" ? "selected" : ""}>Reserved (${bookings.filter((b) => b.status === "reserved").length})</option>
+              <option value="checked_in" ${resStatusFilter === "checked_in" ? "selected" : ""}>Checked In (${bookings.filter((b) => b.status === "checked_in").length})</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="sticky top-0 bg-panel z-10">
               <tr class="border-b border-slate-800 text-slate-400">
-                <th class="pb-3 pr-3 whitespace-nowrap">Room</th>
-                <th class="pb-3 px-3">Guest</th>
-                <th class="pb-3 px-3">Stay & Billing</th>
-                <th class="pb-3 px-3 w-28 whitespace-nowrap">Status</th>
-                <th class="pb-3 pl-3 text-right whitespace-nowrap">Actions</th>
+                <th class="pb-3 pr-2 whitespace-nowrap">Room</th>
+                <th class="pb-3 px-2">Guest</th>
+                <th class="pb-3 px-2">Stay &amp; Billing</th>
+                <th class="pb-3 px-2 whitespace-nowrap">Status</th>
+                <th class="pb-3 pl-2 text-right whitespace-nowrap sticky right-0 bg-panel">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70">
               ${
                 activeBookings.length === 0
-                  ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No active or upcoming bookings right now.</td></tr>`
+                  ? `<tr><td colspan="5" class="py-12 text-center text-slate-500">No bookings match the selected filter.</td></tr>`
                   : activeBookings
                       .map((b) => {
                         const room = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
@@ -154,26 +168,26 @@ export function renderReservations(container, state, helpers) {
                         });
 
                         return `
-                        <tr class="align-middle">
-                          <td class="py-3 pr-3 font-bold text-white whitespace-nowrap">Room ${b.roomNumber}</td>
-                          <td class="py-3 px-3">
-                            <p class="text-slate-200 font-medium">${b.guestName}</p>
-                            <p class="text-slate-500">${b.guestPhone || ""}</p>
+                        <tr class="align-middle hover:bg-obsidian/30 transition">
+                          <td class="py-3 pr-2 font-bold text-white whitespace-nowrap">Room ${b.roomNumber}</td>
+                          <td class="py-3 px-2 max-w-[150px]">
+                            <p class="text-slate-200 font-medium truncate" title="${b.guestName}">${b.guestName}</p>
+                            <p class="text-slate-500 text-[11px] truncate">${b.guestPhone || ""}</p>
                             ${
                               isPwdSenior
-                                ? `<span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30 whitespace-nowrap">
-                                    PWD / Senior (20% + VAT Exempt)
+                                ? `<span class="inline-flex items-center mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30 whitespace-nowrap">
+                                    PWD/Senior (20% Off)
                                   </span>`
                                 : ""
                             }
                           </td>
-                          <td class="py-3 px-3 text-slate-300 space-y-0.5">
+                          <td class="py-3 px-2 text-slate-300 space-y-0.5 whitespace-nowrap">
                             <p>${b.checkIn} → ${b.checkOut} (${nights}n)</p>
-                            <p class="text-[11px] text-slate-400">Total: <strong class="text-white font-mono">${fmtMoney(currency, calc.totalBill)}</strong> • Deposit/Paid: <span class="text-emerald-400 font-mono">${fmtMoney(currency, paidSoFar)}</span></p>
-                            <p class="text-[11px] text-amber-300 font-semibold">Balance Due: <span class="font-mono">${fmtMoney(currency, calc.balanceDue)}</span></p>
+                            <p class="text-[11px] text-slate-400">Total: <strong class="text-white font-mono">${fmtMoney(currency, calc.totalBill)}</strong> • Paid: <span class="text-emerald-400 font-mono">${fmtMoney(currency, paidSoFar)}</span></p>
+                            <p class="text-[11px] text-amber-300 font-semibold">Due: <span class="font-mono">${fmtMoney(currency, calc.balanceDue)}</span></p>
                           </td>
-                          <td class="py-3 px-3 w-28 whitespace-nowrap">
-                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[11px] font-semibold border capitalize whitespace-nowrap shrink-0 ${
+                          <td class="py-3 px-2 whitespace-nowrap">
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[11px] font-semibold border capitalize whitespace-nowrap shrink-0 ${
                               isCheckedIn
                                 ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
                                 : "bg-amber-500/15 text-amber-300 border-amber-500/30"
@@ -181,27 +195,29 @@ export function renderReservations(container, state, helpers) {
                               ${b.status.replace("_", " ")}
                             </span>
                           </td>
-                          <td class="py-3 pl-3 text-right space-x-1 whitespace-nowrap">
-                            ${
-                              canAdjustUnpaid
-                                ? `<button data-adjust-b="${b.id}" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 cursor-pointer">Adjust</button>`
-                                : ""
-                            }
-                            ${
-                              b.status === "reserved"
-                                ? `<button data-checkin-b="${b.id}" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-pointer">Check In & Pay</button>`
-                                : ""
-                            }
-                            ${
-                              isCheckedIn
-                                ? `<button data-bill-b="${b.id}" class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 cursor-pointer">Folio</button>`
-                                : ""
-                            }
-                            ${
-                              !isCheckedIn
-                                ? `<button data-cancel-b="${b.id}" class="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer">Cancel</button>`
-                                : ""
-                            }
+                          <td class="py-3 pl-2 text-right whitespace-nowrap sticky right-0 bg-panel">
+                            <div class="inline-flex items-center justify-end gap-1">
+                              ${
+                                canAdjustUnpaid
+                                  ? `<button data-adjust-b="${b.id}" class="px-2 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[11px] font-medium cursor-pointer">Adjust</button>`
+                                  : ""
+                              }
+                              ${
+                                b.status === "reserved"
+                                  ? `<button data-checkin-b="${b.id}" class="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium cursor-pointer">Check In</button>`
+                                  : ""
+                              }
+                              ${
+                                isCheckedIn
+                                  ? `<button data-bill-b="${b.id}" class="px-2 py-1 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[11px] font-medium cursor-pointer">Folio</button>`
+                                  : ""
+                              }
+                              ${
+                                !isCheckedIn
+                                  ? `<button data-cancel-b="${b.id}" class="px-2 py-1 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25 text-[11px] font-medium cursor-pointer">Cancel</button>`
+                                  : ""
+                              }
+                            </div>
                           </td>
                         </tr>
                       `;
@@ -214,6 +230,14 @@ export function renderReservations(container, state, helpers) {
       </div>
     </div>
   `;
+
+  const resStatusEl = document.getElementById("res-status-filter");
+  if (resStatusEl) {
+    resStatusEl.onchange = (e) => {
+      resStatusFilter = e.target.value;
+      renderReservations(container, state, helpers);
+    };
+  }
 
   const roomSel = document.getElementById("res-room");
   const roomLabel = document.getElementById("res-room-label");
