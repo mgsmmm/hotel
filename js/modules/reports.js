@@ -1,4 +1,4 @@
-let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF" | "GUEST"
+ let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF" | "GUEST"
 let activeLogTab = "payments"; // "payments" | "activity" | "housekeeping"
 
 function isAdminRecord(roleText = "", actorName = "", staffUsers = []) {
@@ -270,17 +270,17 @@ export function renderReports(container, state, helpers) {
 
   if (activeLogTab === "payments") {
     activeTableHtml = `
-      <table class="w-full min-w-[820px] text-left text-xs border-separate border-spacing-0">
-        <thead class="sticky top-0 bg-panel z-20">
+      <table class="w-full min-w-[980px] text-left text-xs border-separate border-spacing-0">
+        <thead class="sticky top-0 bg-panel z-10">
           <tr class="border-b border-slate-800 text-slate-400">
-            <th class="pb-3 pt-1 px-2 whitespace-nowrap">Receipt #</th>
-            <th class="pb-3 pt-1 px-2 whitespace-nowrap">Room</th>
-            <th class="pb-3 pt-1 px-2">Guest</th>
-            <th class="pb-3 pt-1 px-2.5">Source &amp; Description</th>
-            <th class="pb-3 pt-1 px-2 whitespace-nowrap">Method</th>
-            <th class="pb-3 pt-1 px-2">Processed By</th>
-            <th class="pb-3 pt-1 px-2 whitespace-nowrap">Date &amp; Time</th>
-            <th class="pb-3 pt-1 px-2.5 text-right whitespace-nowrap sticky right-0 bg-panel z-20 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.35)]">Amount Paid</th>
+            <th class="pb-3 pt-1 px-2.5 w-[105px]">Receipt #</th>
+            <th class="pb-3 pt-1 px-2.5 w-[85px]">Room</th>
+            <th class="pb-3 pt-1 px-2.5 w-[150px]">Guest</th>
+            <th class="pb-3 pt-1 px-3 w-[230px]">Source &amp; Description</th>
+            <th class="pb-3 pt-1 px-2.5 w-[115px]">Method</th>
+            <th class="pb-3 pt-1 px-2.5 w-[170px]">Processed By</th>
+            <th class="pb-3 pt-1 px-2.5 w-[125px]">Date &amp; Time</th>
+            <th class="pb-3 pt-1 px-2.5 w-[105px] text-right">Amount Paid</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800/70 align-top">
@@ -322,7 +322,7 @@ export function renderReports(container, state, helpers) {
                           </div>
                         </td>
                         <td class="py-3.5 px-2.5 text-slate-400 leading-snug">${dateStr}</td>
-                        <td class="py-3.5 px-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap sticky right-0 bg-panel z-10 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.35)]">${currency}${amt.toLocaleString(
+                        <td class="py-3.5 px-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">${currency}${amt.toLocaleString(
                       undefined,
                       { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                     )}</td>
