@@ -141,7 +141,7 @@ function getRoomPreview(room, state = {}) {
     ).trim(),
     badge: String(tierRec.badge ?? room.customBadge ?? "").trim(),
     specs: String(tierRec.specs ?? room.customSpecs ?? "").trim(),
-    description: String(tierRec.description ?? room.description ?? "").trim(),
+    description: String(tierRec.description ?? room.customDescription ?? room.description ?? "").trim(),
     amenities
   };
 }
