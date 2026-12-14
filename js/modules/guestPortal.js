@@ -157,7 +157,7 @@ function buildRightPreviewCardHtml(room, selectedTier, tierRoomCount, currency, 
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
         <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Category Preview</p>
-        <h3 class="text-base font-bold text-white mt-0.5">${selectedTier ? `${escapeHtml(selectedTier)} Tier` : "Select a Tier First"}</h3>
+        <h3 class="text-base font-bold text-black mt-0.5">${selectedTier ? `${escapeHtml(selectedTier)} Tier` : "Select a Tier First"}</h3>
         <p class="text-xs text-slate-400 mt-1">${escapeHtml(tierNote)}</p>
       </div>
     `;
