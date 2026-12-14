@@ -1,4 +1,4 @@
- let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF" | "GUEST"
+let roleFilter = "ALL"; // "ALL" | "ADMIN" | "STAFF" | "GUEST"
 let activeLogTab = "payments"; // "payments" | "activity" | "housekeeping"
 
 function isAdminRecord(roleText = "", actorName = "", staffUsers = []) {
@@ -419,9 +419,9 @@ export function renderReports(container, state, helpers) {
   }
 
   container.innerHTML = `
-    <div class="space-y-5">
+    <div class="w-full min-h-[calc(100vh-7.5rem)] min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100vh-7.5rem)] lg:h-[calc(100dvh-7.5rem)] min-h-0 flex flex-col gap-5">
       <!-- Top Summary Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 shrink-0">
         <div class="bg-panel border border-slate-800 rounded-2xl p-5">
           <p class="text-xs text-slate-400">Collected Revenue (${getFilterTitleLabel(roleFilter)})</p>
           <p class="text-2xl font-bold text-emerald-400 mt-1">${currency}${totalRevenue.toLocaleString(
@@ -440,8 +440,8 @@ export function renderReports(container, state, helpers) {
       </div>
 
       <!-- Tabbed & Scrollable Logs Container -->
-      <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+      <div class="bg-panel border border-slate-800 rounded-2xl p-5 flex-1 min-h-[380px] lg:min-h-0 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800 shrink-0">
           <!-- Log View Switcher Buttons -->
           <div class="flex flex-wrap items-center gap-2">
             ${tabButton("payments", "Payment Logs", filteredPayments.length)}
@@ -462,7 +462,7 @@ export function renderReports(container, state, helpers) {
         </div>
 
         <!-- Scrollable Table Viewport -->
-        <div class="mt-3 overflow-x-auto overflow-y-auto max-h-[420px] pr-1">
+        <div class="mt-3 flex-1 min-h-0 overflow-x-auto overflow-y-auto pr-1">
           ${activeTableHtml}
         </div>
       </div>
