@@ -54,17 +54,17 @@ export function renderReservations(container, state, helpers) {
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-xs font-medium text-sky-400 mb-1">1. Check-In</label>
-              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
+              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
             <div>
               <label class="block text-xs font-medium text-sky-400 mb-1">Check-Out</label>
-              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
+              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
             </div>
           </div>
 
           <div>
             <label id="res-room-label" class="block text-xs text-slate-400 mb-1">2. Assign Available Room (${initialAvailableRooms.length} available)</label>
-            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-black">
+            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
               ${
                 initialAvailableRooms.length === 0
                   ? `<option value="">No rooms available for selected dates</option>`
@@ -125,7 +125,7 @@ export function renderReservations(container, state, helpers) {
           <h3 class="text-base font-bold text-white">Active &amp; Upcoming Bookings</h3>
           <div class="flex items-center gap-2">
             <label for="res-status-filter" class="text-xs text-slate-400">Status:</label>
-            <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-white cursor-pointer">
+            <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-black cursor-pointer">
               <option value="ALL" ${resStatusFilter === "ALL" ? "selected" : ""}>All Active (${bookings.filter((b) => b.status !== "checked_out").length})</option>
               <option value="reserved" ${resStatusFilter === "reserved" ? "selected" : ""}>Reserved (${bookings.filter((b) => b.status === "reserved").length})</option>
               <option value="checked_in" ${resStatusFilter === "checked_in" ? "selected" : ""}>Checked In (${bookings.filter((b) => b.status === "checked_in").length})</option>
