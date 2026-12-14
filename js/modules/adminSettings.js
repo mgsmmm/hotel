@@ -403,8 +403,8 @@ export function renderAdminSettings(container, appState, helpers) {
                       <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.username}</td>
                       <td class="py-3 px-3 text-slate-600 dark:text-slate-300">${u.email || "—"}</td>
                       <td class="py-3 px-3 font-mono text-slate-600 dark:text-slate-300">${u.phone || "—"}</td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-medium">
+                      <td class="py-3 px-3 whitespace-nowrap">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-medium whitespace-nowrap">
                           ${ROLE_LABELS[roleKey] || roleKey}
                         </span>
                       </td>
@@ -1165,3 +1165,4 @@ export function renderAdminSettings(container, appState, helpers) {
     });
   }
 }
+```[cite: 7, 8, 9]
