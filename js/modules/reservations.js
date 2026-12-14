@@ -125,7 +125,7 @@ export function renderReservations(container, state, helpers) {
           <h3 class="text-base font-bold text-white">Active &amp; Upcoming Bookings</h3>
           <div class="flex items-center gap-2">
             <label for="res-status-filter" class="text-xs text-slate-400">Status:</label>
-            <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-black cursor-pointer">
+            <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-white cursor-pointer">
               <option value="ALL" ${resStatusFilter === "ALL" ? "selected" : ""}>All Active (${bookings.filter((b) => b.status !== "checked_out").length})</option>
               <option value="reserved" ${resStatusFilter === "reserved" ? "selected" : ""}>Reserved (${bookings.filter((b) => b.status === "reserved").length})</option>
               <option value="checked_in" ${resStatusFilter === "checked_in" ? "selected" : ""}>Checked In (${bookings.filter((b) => b.status === "checked_in").length})</option>
@@ -407,12 +407,12 @@ export function renderReservations(container, state, helpers) {
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
-              <h3 class="text-base font-bold text-white">Adjust Unpaid Reservation</h3>
+              <h3 class="text-base font-bold text-black">Adjust Unpaid Reservation</h3>
               <p class="text-xs text-slate-400">
                 ${b.guestName} • Room ${b.roomNumber} (${b.checkIn} → ${b.checkOut})
               </p>
             </div>
-            <button type="button" id="close-adj-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+            <button type="button" id="close-adj-modal" class="text-xs text-slate-400 hover:text-black cursor-pointer">✕</button>
           </div>
 
           <form id="adjust-res-form" class="space-y-3.5">
@@ -420,18 +420,18 @@ export function renderReservations(container, state, helpers) {
               <div>
                 <label class="block text-xs text-sky-400 font-medium mb-1">Check-In Date</label>
                 <input id="adj-in" type="date" value="${b.checkIn}" required
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
               </div>
               <div>
                 <label class="block text-xs text-sky-400 font-medium mb-1">Check-Out Date</label>
                 <input id="adj-out" type="date" value="${b.checkOut}" required
-                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+                  class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
               </div>
             </div>
 
             <div>
               <label class="block text-xs text-slate-400 mb-1">Assigned Room</label>
-              <select id="adj-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+              <select id="adj-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-black">
                 ${candidateRooms
                   .map(
                     (r) =>
