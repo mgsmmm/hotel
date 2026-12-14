@@ -1,6 +1,7 @@
- import {
+import {
   createRecord,
   updateRecord,
+  deleteRecord,
   hashPassword,
   ROOM_CATEGORY_INFO
 } from "../services/db.js";
@@ -15,7 +16,8 @@ import {
 const ROLE_LABELS = {
   admin: "Administrator",
   front_desk: "Front Desk Staff",
-  housekeeping: "Housekeeping Staff"
+  housekeeping: "Housekeeping Staff",
+  guest: "Hotel Guest"
 };
 
 const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
@@ -23,8 +25,26 @@ const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
 const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
 const PH_MOBILE_REGEX = /^09\d{9}$/;
 
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function normalizePhMobile(raw = "") {
   return String(raw || "").replace(/[\s-]/g, "").trim();
+}
+
+function formatPhSmsDisplay(raw = "") {
+  const clean = normalizePhMobile(raw);
+  if (!clean) return "";
+  if (clean.startsWith("+63")) return clean;
+  if (clean.startsWith("09") && clean.length === 11) {
+    return `+63${clean.slice(1)}`;
+  }
+  return clean;
 }
 
 function getSavedTierSuggestion(tierName, appState = {}) {
@@ -154,6 +174,417 @@ function getNextRoomForTier(tierName, rooms = []) {
     floor: lastRange.floor,
     rangeLabel: `${ranges[0].min}–${lastRange.max}`,
     full: true
+  };
+}
+
+function openDeleteUsersSecurityGate(container, appState, helpers) {
+  const currentUser = appState.user || {};
+  const currentUsername = String(currentUser.username || "").trim().toLowerCase();
+  const isRootAdmin = currentUsername === "mark123admin";
+  const currentYear = new Date().getFullYear();
+
+  const allRecords = Array.isArray(appState.staffUsers) ? appState.staffUsers : [];
+  const fullAdminRecord =
+    allRecords.find((u) => String(u.username || "").trim().toLowerCase() === currentUsername) ||
+    currentUser;
+
+  const adminGmail = String(fullAdminRecord.email || currentUser.email || "").trim();
+  const adminSms = formatPhSmsDisplay(fullAdminRecord.phone || currentUser.phone || "");
+
+  async function verifyAdminPassword(plainPassword) {
+    const clean = String(plainPassword || "").trim();
+    if (!clean) return false;
+
+    const stored = String(fullAdminRecord.password || "").trim();
+    if (!stored) {
+      return clean === `${fullAdminRecord.role || "admin"}${currentYear}`;
+    }
+    if (/^[a-f0-9]{64}$/i.test(stored)) {
+      const hashedInput = await hashPassword(clean);
+      return hashedInput === stored.toLowerCase();
+    }
+    return clean === stored;
+  }
+
+  function showAccountsDeletePopup() {
+    const renderModalBody = () => {
+      const accounts = [...(Array.isArray(appState.staffUsers) ? appState.staffUsers : [])].sort(
+        (a, b) => {
+          const roleOrder = { admin: 0, front_desk: 1, housekeeping: 2, guest: 3 };
+          const ra = roleOrder[a.role] ?? 9;
+          const rb = roleOrder[b.role] ?? 9;
+          if (ra !== rb) return ra - rb;
+          return String(a.username || "").localeCompare(String(b.username || ""));
+        }
+      );
+
+      helpers.openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">User Accounts Directory (${accounts.length})</h3>
+              <p class="text-xs text-slate-400">Delete staff or guest user accounts permanently</p>
+            </div>
+            <button type="button" id="close-del-users-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+          </div>
+
+          <div class="max-h-[60vh] overflow-y-auto border border-slate-800 rounded-lg">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-obsidian sticky top-0 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="py-2.5 px-3">User</th>
+                  <th class="py-2.5 px-3">Role</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-xs">
+                ${
+                  accounts.length === 0
+                    ? `<tr><td colspan="3" class="py-6 text-center text-slate-400">No user accounts found.</td></tr>`
+                    : accounts
+                        .map((acc) => {
+                          const uname = String(acc.username || "").trim();
+                          const isProtected =
+                            uname.toLowerCase() === "mark123admin" ||
+                            uname.toLowerCase() === currentUsername;
+                          const roleLabel = ROLE_LABELS[acc.role] || acc.role || "User";
+
+                          return `
+                            <tr class="hover:bg-slate-800/40 transition">
+                              <td class="py-2.5 px-3">
+                                <p class="font-semibold text-white">${escapeHtml(acc.name || uname)}</p>
+                                <p class="font-mono text-[11px] text-slate-400">@${escapeHtml(uname)}</p>
+                              </td>
+                              <td class="py-2.5 px-3">
+                                <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[11px] font-medium">
+                                  ${escapeHtml(roleLabel)}
+                                </span>
+                              </td>
+                              <td class="py-2.5 px-3 text-right">
+                                ${
+                                  isProtected
+                                    ? `<span class="text-[11px] font-mono text-slate-500">Protected</span>`
+                                    : `<button type="button"
+                                        data-delete-acc-id="${escapeAttr(acc.id)}"
+                                        data-delete-acc-username="${escapeAttr(uname)}"
+                                        data-delete-acc-role="${escapeAttr(roleLabel)}"
+                                        class="px-3 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition cursor-pointer">
+                                        Delete
+                                      </button>`
+                                }
+                              </td>
+                            </tr>
+                          `;
+                        })
+                        .join("")
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="button" id="done-del-users-modal"
+              class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">
+              Close
+            </button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById("close-del-users-modal").onclick = () => {
+        helpers.closeModal();
+        renderAdminSettings(container, appState, helpers);
+      };
+      document.getElementById("done-del-users-modal").onclick = () => {
+        helpers.closeModal();
+        renderAdminSettings(container, appState, helpers);
+      };
+
+      document.querySelectorAll("[data-delete-acc-id]").forEach((delBtn) => {
+        delBtn.onclick = async () => {
+          const targetId = delBtn.dataset.deleteAccId;
+          const targetUsername = delBtn.dataset.deleteAccUsername;
+          const targetRole = delBtn.dataset.deleteAccRole;
+
+          if (
+            !confirm(
+              `Permanently delete account "${targetUsername}" (${targetRole})? This cannot be undone.`
+            )
+          ) {
+            return;
+          }
+
+          delBtn.disabled = true;
+          delBtn.textContent = "Deleting...";
+
+          try {
+            await deleteRecord("staff_users", targetId);
+
+            if (Array.isArray(appState.staffUsers)) {
+              appState.staffUsers = appState.staffUsers.filter((u) => u.id !== targetId);
+            }
+
+            await helpers.logActivity?.(
+              "Deleted User Account",
+              targetUsername,
+              `Deleted ${targetRole} account (@${targetUsername})`
+            );
+
+            renderModalBody();
+          } catch (err) {
+            console.error("Failed to delete account:", err);
+            delBtn.disabled = false;
+            delBtn.textContent = "Delete";
+            alert("Failed to delete account: " + (err?.message || err));
+          }
+        };
+      });
+    };
+
+    renderModalBody();
+  }
+
+  let activeOtpCode = "";
+  let selectedChannel = adminGmail ? "gmail" : adminSms ? "sms" : "";
+
+  function generateAndDispatchOtp(channel) {
+    activeOtpCode = String(Math.floor(100000 + Math.random() * 900000));
+    selectedChannel = channel;
+    sessionStorage.setItem("hotel_admin_2fa_code", activeOtpCode);
+
+    if (typeof window.sendAdminTwoFactorCode === "function") {
+      window.sendAdminTwoFactorCode({
+        channel,
+        code: activeOtpCode,
+        email: adminGmail,
+        phone: adminSms,
+        username: currentUsername
+      });
+    }
+  }
+
+  helpers.openModal(`
+    <div class="space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            Admin Security Verification
+          </span>
+          <h3 class="text-base font-bold text-white mt-1">Re-Authenticate to Manage Accounts</h3>
+        </div>
+        <button type="button" id="close-auth-gate-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <!-- STEP 1: RE-ENTER PASSWORD -->
+      <form id="admin-reauth-pass-form" class="space-y-3.5">
+        <div class="p-3 rounded-lg bg-obsidian border border-slate-800 text-xs flex items-center justify-between">
+          <span class="text-slate-400">Admin Account</span>
+          <span class="font-mono font-semibold text-white">${escapeHtml(currentUsername)}</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+            Confirm Admin Password
+          </label>
+          <input id="gate-admin-password" type="password" required autocomplete="current-password"
+            placeholder="Enter your admin password"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <p id="gate-pass-error" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-auth-gate-modal"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" id="gate-verify-pass-btn"
+            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
+            ${isRootAdmin ? "Verify & Open Accounts" : "Continue to 2FA"}
+          </button>
+        </div>
+      </form>
+
+      <!-- STEP 2: 6-DIGIT 2FA (NON-ROOT ADMINS ONLY) -->
+      <form id="admin-reauth-2fa-form" class="hidden space-y-3.5">
+        <p class="text-xs text-slate-300">
+          Choose where to receive your 6-digit verification code:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${
+            adminGmail
+              ? `<button type="button" id="btn-2fa-gmail"
+                  class="p-2.5 rounded-lg border text-left transition cursor-pointer ${
+                    selectedChannel === "gmail"
+                      ? "bg-sky-500/15 border-sky-500/40 text-sky-300"
+                      : "bg-obsidian border-slate-700 text-slate-300"
+                  }">
+                  <p class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Gmail</p>
+                  <p class="text-xs font-semibold truncate mt-0.5">${escapeHtml(adminGmail)}</p>
+                </button>`
+              : ""
+          }
+          ${
+            adminSms
+              ? `<button type="button" id="btn-2fa-sms"
+                  class="p-2.5 rounded-lg border text-left transition cursor-pointer ${
+                    selectedChannel === "sms"
+                      ? "bg-sky-500/15 border-sky-500/40 text-sky-300"
+                      : "bg-obsidian border-slate-700 text-slate-300"
+                  }">
+                  <p class="text-[10px] font-mono uppercase tracking-wider text-slate-400">SMS (+63)</p>
+                  <p class="text-xs font-mono font-semibold truncate mt-0.5">${escapeHtml(adminSms)}</p>
+                </button>`
+              : ""
+          }
+        </div>
+
+        <div id="gate-2fa-sent-banner" class="p-3 rounded-lg bg-obsidian border border-slate-800 text-xs space-y-1">
+          <div class="flex items-center justify-between">
+            <span id="gate-2fa-dest" class="text-slate-300"></span>
+            <button type="button" id="btn-2fa-resend" class="text-[11px] text-sky-400 hover:underline font-semibold cursor-pointer">
+              Resend Code
+            </button>
+          </div>
+          <p id="gate-2fa-sandbox-hint" class="text-[11px] font-mono text-amber-300"></p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+            6-Digit Verification Code
+          </label>
+          <input id="gate-2fa-code" type="text" inputmode="numeric" maxlength="6" pattern="\\d{6}" required
+            placeholder="000000"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-700 text-center text-base font-mono tracking-[0.35em] text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <p id="gate-2fa-error" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-2fa-gate-modal"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+            Verify 6-Digit Code
+          </button>
+        </div>
+      </form>
+    </div>
+  `);
+
+  document.getElementById("close-auth-gate-modal").onclick = () => helpers.closeModal();
+  document.getElementById("cancel-auth-gate-modal").onclick = () => helpers.closeModal();
+  const cancel2faBtn = document.getElementById("cancel-2fa-gate-modal");
+  if (cancel2faBtn) cancel2faBtn.onclick = () => helpers.closeModal();
+
+  const passForm = document.getElementById("admin-reauth-pass-form");
+  const twoFaForm = document.getElementById("admin-reauth-2fa-form");
+  const passErr = document.getElementById("gate-pass-error");
+  const twoFaErr = document.getElementById("gate-2fa-error");
+  const destLabel = document.getElementById("gate-2fa-dest");
+  const sandboxHint = document.getElementById("gate-2fa-sandbox-hint");
+
+  function refresh2FaBanner() {
+    if (!selectedChannel) {
+      if (destLabel) destLabel.textContent = "No Gmail or +63 mobile registered on this admin account.";
+      if (sandboxHint) sandboxHint.textContent = "";
+      return;
+    }
+    const targetText = selectedChannel === "gmail" ? adminGmail : adminSms;
+    if (destLabel) {
+      destLabel.textContent = `6-digit code sent via ${selectedChannel === "gmail" ? "Gmail" : "SMS"} to ${targetText}`;
+    }
+    if (sandboxHint) {
+      sandboxHint.textContent = `Verification Code: ${activeOtpCode}`;
+    }
+  }
+
+  const gmailBtn = document.getElementById("btn-2fa-gmail");
+  const smsBtn = document.getElementById("btn-2fa-sms");
+
+  if (gmailBtn) {
+    gmailBtn.onclick = () => {
+      generateAndDispatchOtp("gmail");
+      gmailBtn.className =
+        "p-2.5 rounded-lg border text-left transition cursor-pointer bg-sky-500/15 border-sky-500/40 text-sky-300";
+      if (smsBtn) {
+        smsBtn.className =
+          "p-2.5 rounded-lg border text-left transition cursor-pointer bg-obsidian border-slate-700 text-slate-300";
+      }
+      refresh2FaBanner();
+    };
+  }
+
+  if (smsBtn) {
+    smsBtn.onclick = () => {
+      generateAndDispatchOtp("sms");
+      smsBtn.className =
+        "p-2.5 rounded-lg border text-left transition cursor-pointer bg-sky-500/15 border-sky-500/40 text-sky-300";
+      if (gmailBtn) {
+        gmailBtn.className =
+          "p-2.5 rounded-lg border text-left transition cursor-pointer bg-obsidian border-slate-700 text-slate-300";
+      }
+      refresh2FaBanner();
+    };
+  }
+
+  const resendBtn = document.getElementById("btn-2fa-resend");
+  if (resendBtn) {
+    resendBtn.onclick = () => {
+      if (!selectedChannel) return;
+      generateAndDispatchOtp(selectedChannel);
+      refresh2FaBanner();
+    };
+  }
+
+  passForm.onsubmit = async (e) => {
+    e.preventDefault();
+    passErr.classList.add("hidden");
+
+    const entered = document.getElementById("gate-admin-password")?.value || "";
+    const ok = await verifyAdminPassword(entered);
+    if (!ok) {
+      passErr.textContent = "Incorrect administrator password.";
+      passErr.classList.remove("hidden");
+      return;
+    }
+
+    // mark123admin bypasses 6-digit 2FA
+    if (isRootAdmin) {
+      showAccountsDeletePopup();
+      return;
+    }
+
+    if (!adminGmail && !adminSms) {
+      passErr.textContent =
+        "This admin account has no Gmail or +63 mobile number configured for 6-digit 2FA.";
+      passErr.classList.remove("hidden");
+      return;
+    }
+
+    passForm.classList.add("hidden");
+    twoFaForm.classList.remove("hidden");
+    generateAndDispatchOtp(selectedChannel || (adminGmail ? "gmail" : "sms"));
+    refresh2FaBanner();
+    document.getElementById("gate-2fa-code")?.focus();
+  };
+
+  twoFaForm.onsubmit = (e) => {
+    e.preventDefault();
+    twoFaErr.classList.add("hidden");
+
+    const enteredCode = String(document.getElementById("gate-2fa-code")?.value || "").trim();
+    if (!/^\d{6}$/.test(enteredCode) || enteredCode !== activeOtpCode) {
+      twoFaErr.textContent = "Invalid 6-digit verification code. Please check your Gmail/SMS and try again.";
+      twoFaErr.classList.remove("hidden");
+      return;
+    }
+
+    sessionStorage.removeItem("hotel_admin_2fa_code");
+    showAccountsDeletePopup();
   };
 }
 
@@ -370,12 +801,18 @@ export function renderAdminSettings(container, appState, helpers) {
       </div>
 
       <div class="bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Staff Accounts (${staffAccounts.length})</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Resetting a staff account sets its password back to <span class="font-mono font-semibold">&lt;role&gt;${currentYear}</span>.
             </p>
+          </div>
+          <div class="shrink-0">
+            <button type="button" id="btn-delete-users-account"
+              class="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-semibold transition cursor-pointer">
+              Delete Users Account
+            </button>
           </div>
         </div>
 
@@ -428,6 +865,13 @@ export function renderAdminSettings(container, appState, helpers) {
       </div>
     </div>
   `;
+
+  const deleteUsersBtn = container.querySelector("#btn-delete-users-account");
+  if (deleteUsersBtn && typeof helpers?.openModal === "function") {
+    deleteUsersBtn.addEventListener("click", () => {
+      openDeleteUsersSecurityGate(container, appState, helpers);
+    });
+  }
 
   const openTierPreviewBtn = container.querySelector("#btn-open-tier-preview-modal");
   if (openTierPreviewBtn && typeof helpers?.openModal === "function") {
