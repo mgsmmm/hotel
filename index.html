@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hotel MS</title>
+  <title>Hotel MS — Property Operations</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -14,7 +14,7 @@
             obsidian: 'var(--bg-canvas)',
             panel: 'var(--bg-panel)',
             card: 'var(--bg-card)',
-            accent: '#0284c7'
+            accent: 'var(--brand-primary)'
           }
         }
       }
@@ -27,207 +27,239 @@
     }
   </style>
 </head>
-<body class="bg-obsidian text-slate-900 dark:text-slate-100 min-h-screen font-sans antialiased transition-colors duration-200">
+<body class="bg-obsidian text-stone-900 dark:text-stone-100 min-h-screen font-sans antialiased transition-colors duration-200">
 
   <!-- TOP-RIGHT THEME DROPDOWN ON LOGIN SCREEN ONLY -->
-  <div id="login-theme-switcher" class="fixed top-4 right-4 z-40">
+  <div id="login-theme-switcher" class="fixed top-5 right-5 z-40">
     <div class="relative inline-block">
       <select aria-label="Select Theme" onchange="window.applyTheme(this.value)"
-        class="theme-select appearance-none pl-3.5 pr-8 py-2 rounded-xl bg-panel border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm hover:border-sky-400 focus:outline-none focus:border-sky-500 transition cursor-pointer">
-        <option value="light">☀️ Light Mode</option>
-        <option value="dark">🌙 Dark Mode</option>
-        <option value="system">💻 System</option>
+        class="theme-select appearance-none pl-3 pr-7 py-1.5 rounded-md bg-panel border border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-stone-700 dark:text-stone-300 hover:border-sky-500 focus:outline-none transition cursor-pointer">
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="system">System</option>
       </select>
-      <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[10px] text-slate-400">▼</span>
+      <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[9px] text-stone-400">▼</span>
     </div>
   </div>
 
-  <!-- SIMPLE CENTERED LOGIN & SIGN-UP VIEW -->
-  <section id="login-view" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-xl">
-      <div class="text-center mb-6">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-600 dark:text-sky-400 mb-3">
-          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 21h18" />
-            <path d="M5 21V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14" />
-            <path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4" />
-            <path d="M9 9h.01M15 9h.01M9 12h.01M15 12h.01" />
-          </svg>
+  <!-- SPLIT ARCHITECTURAL LOGIN & SIGN-UP VIEW -->
+  <section id="login-view" class="min-h-screen grid lg:grid-cols-12">
+    <!-- Left Architectural Brand Column -->
+    <div class="hidden lg:flex lg:col-span-5 bg-[#161513] text-[#F5F2EB] p-12 flex-col justify-between border-r border-stone-800 relative overflow-hidden">
+      <div class="relative z-10">
+        <div class="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-[0.2em] text-[#C89B54]">
+          <span class="w-2 h-2 rounded-full bg-[#C89B54]"></span>
+          Property Management System
         </div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Hotel <span class="text-sky-600 dark:text-sky-400">MS</span></h1>
+        <h1 class="font-serif text-5xl leading-[1.08] tracking-tight mt-6 text-[#FAF8F5]">
+          Hotel <span class="italic text-[#C89B54]">MS</span>
+        </h1>
+        <p class="mt-4 text-sm text-stone-400 max-w-sm leading-relaxed">
+          Front desk operations, housekeeping dispatch, guest folios, and room inventory unified in one desk workspace.
+        </p>
       </div>
 
-      <!-- Mode Switcher -->
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-obsidian border border-slate-200 dark:border-slate-800 mb-6">
-        <button type="button" id="tab-signin" onclick="window.switchAuthTab('signin')"
-          class="py-2 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-semibold cursor-pointer">
-          Sign In
-        </button>
-        <button type="button" id="tab-signup" onclick="window.switchAuthTab('signup')"
-          class="py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent text-xs font-semibold cursor-pointer">
-          Create Guest Account
-        </button>
+      <div class="relative z-10 border-t border-stone-800 pt-6 grid grid-cols-3 gap-4 font-mono">
+        <div>
+          <p class="text-[10px] uppercase tracking-wider text-stone-500">Front Desk</p>
+          <p class="text-xs text-stone-200 mt-1">Live Grid</p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-wider text-stone-500">Folios</p>
+          <p class="text-xs text-stone-200 mt-1">POS & Billing</p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-wider text-stone-500">Guests</p>
+          <p class="text-xs text-stone-200 mt-1">Self-Service</p>
+        </div>
       </div>
+    </div>
 
-      <!-- SIGN IN FORM -->
-      <form id="login-form" onsubmit="return false;" class="space-y-4">
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
-          <input id="login-username" type="text" autocomplete="username" placeholder="Enter username"
-            class="w-full px-3.5 py-2.5 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+    <!-- Right Clean Form Column -->
+    <div class="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 bg-obsidian">
+      <div class="w-full max-w-md">
+        <!-- Mobile Brand Header -->
+        <div class="lg:hidden mb-8">
+          <p class="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-600">Property Management</p>
+          <h1 class="font-serif text-4xl text-stone-900 dark:text-white mt-1">Hotel <span class="italic">MS</span></h1>
         </div>
 
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
-          <div class="relative">
-            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password"
-              class="w-full pl-3.5 pr-16 py-2.5 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            <button type="button" onclick="window.togglePassField('login-password', this)"
-              class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              Show
-            </button>
-          </div>
+        <div class="mb-6">
+          <h2 class="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">Access Workspace</h2>
+          <p class="text-xs text-stone-500 dark:text-stone-400 mt-1">Sign in with staff credentials or register a guest profile.</p>
         </div>
 
-        <p id="login-error" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+        <!-- Underline Mode Switcher (Replaces bubbly pill switcher) -->
+        <div class="flex border-b border-slate-200 dark:border-slate-800 mb-6 gap-6">
+          <button type="button" id="tab-signin" onclick="window.switchAuthTab('signin')"
+            class="pb-2.5 border-b-2 border-sky-600 text-stone-900 dark:text-white text-xs font-semibold tracking-wide cursor-pointer transition">
+            Staff & Guest Sign In
+          </button>
+          <button type="button" id="tab-signup" onclick="window.switchAuthTab('signup')"
+            class="pb-2.5 border-b-2 border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white text-xs font-semibold tracking-wide cursor-pointer transition">
+            New Guest Registration
+          </button>
+        </div>
 
-        <button type="button" id="login-btn" onclick="window.doLogin()"
-          class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition cursor-pointer shadow-sm">
-          Sign In
-        </button>
-
-        <div class="text-center pt-1 space-y-1.5">
+        <!-- SIGN IN FORM -->
+        <form id="login-form" onsubmit="return false;" class="space-y-4">
           <div>
-            <button type="button" onclick="window.openGuestPasswordReset()"
-              class="text-xs text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
-              Forgot password? (verify via gmail or +63)
-            </button>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1.5">Username</label>
+            <input id="login-username" type="text" autocomplete="username" placeholder="e.g. frontdesk01"
+              class="w-full px-3.5 py-2.5 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600 transition" />
           </div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            By signing in, you acknowledge our
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400">Password</label>
+              <button type="button" onclick="window.openGuestPasswordReset()"
+                class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+                Forgot password?
+              </button>
+            </div>
+            <div class="relative">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••"
+                class="w-full pl-3.5 pr-16 py-2.5 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600 transition" />
+              <button type="button" onclick="window.togglePassField('login-password', this)"
+                class="absolute inset-y-0 right-2 my-auto h-6 px-2 rounded bg-card hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-mono uppercase tracking-wider text-stone-600 dark:text-stone-300 cursor-pointer">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <p id="login-error" class="hidden text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border-l-2 border-rose-600 px-3 py-2"></p>
+
+          <button type="button" id="login-btn" onclick="window.doLogin()"
+            class="w-full py-2.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs uppercase tracking-wider transition cursor-pointer">
+            Sign In to Desk
+          </button>
+
+          <p class="text-[11px] text-stone-500 dark:text-stone-400 pt-2">
+            Protected system. By signing in, you agree to our
             <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
               class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
               Privacy Policy
             </button>.
           </p>
-        </div>
-      </form>
+        </form>
 
-      <!-- GUEST SIGN UP FORM -->
-      <form id="signup-form" onsubmit="return false;" class="hidden space-y-3.5">
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Full Name</label>
-          <input id="signup-name" type="text" placeholder="Juan Dela Cruz"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
+        <!-- GUEST SIGN UP FORM -->
+        <form id="signup-form" onsubmit="return false;" class="hidden space-y-3.5">
           <div>
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">PH Mobile (+63)</label>
-            <input id="signup-phone" type="tel" placeholder="+639171234567"
-              class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Full Name</label>
+            <input id="signup-name" type="text" placeholder="Juan Dela Cruz"
+              class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
           </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">PH Mobile (+63)</label>
+              <input id="signup-phone" type="tel" placeholder="+639171234567"
+                class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm font-mono text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Gmail Address</label>
+              <input id="signup-email" type="email" placeholder="you@gmail.com"
+                class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
+            </div>
+          </div>
+
           <div>
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail Only</label>
-            <input id="signup-email" type="email" placeholder="you@gmail.com"
-              class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Username</label>
+            <input id="signup-username" type="text" autocomplete="username" placeholder="Choose username"
+              class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
           </div>
-        </div>
 
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
-          <input id="signup-username" type="text" autocomplete="username" placeholder="Choose username"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-        </div>
-
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
-          <div class="relative">
-            <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create password"
-              class="w-full pl-3.5 pr-16 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-            <button type="button" onclick="window.togglePassField('signup-password', this)"
-              class="absolute inset-y-0 right-2 my-auto h-7 px-2.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              Show
-            </button>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Password</label>
+            <div class="relative">
+              <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create password"
+                class="w-full pl-3.5 pr-16 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
+              <button type="button" onclick="window.togglePassField('signup-password', this)"
+                class="absolute inset-y-0 right-2 my-auto h-6 px-2 rounded bg-card hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-mono uppercase tracking-wider text-stone-600 dark:text-stone-300 cursor-pointer">
+                Show
+              </button>
+            </div>
           </div>
-        </div>
 
-        <label class="flex items-start gap-2 pt-0.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
-          <input id="signup-privacy" type="checkbox"
-            class="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500 cursor-pointer" />
-          <span>
-            I agree to the
-            <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
-              class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
-              Privacy Policy
-            </button>
-            and consent to the processing of my account and booking details.
-          </span>
-        </label>
+          <label class="flex items-start gap-2.5 pt-1 text-[11px] text-stone-600 dark:text-stone-400 cursor-pointer">
+            <input id="signup-privacy" type="checkbox"
+              class="mt-0.5 h-3.5 w-3.5 rounded-sm border-slate-300 dark:border-slate-600 accent-emerald-800 cursor-pointer" />
+            <span>
+              I agree to the
+              <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
+                class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
+                Privacy Policy
+              </button>
+              and consent to the processing of my account and booking details.
+            </span>
+          </label>
 
-        <p id="signup-error" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5"></p>
+          <p id="signup-error" class="hidden text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border-l-2 border-rose-600 px-3 py-2"></p>
 
-        <button type="button" id="signup-btn" onclick="window.doSignup()"
-          class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition cursor-pointer shadow-sm">
-          Create Guest Account
-        </button>
-      </form>
+          <button type="button" id="signup-btn" onclick="window.doSignup()"
+            class="w-full py-2.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs uppercase tracking-wider transition cursor-pointer">
+            Create Guest Account
+          </button>
+        </form>
+      </div>
     </div>
   </section>
 
-  <!-- DASHBOARD SHELL (PINNED SIDEBAR + SCROLLABLE CONTENT) -->
+  <!-- DASHBOARD SHELL (ARCHITECTURAL DARK SIDEBAR + CRISP WORKSPACE) -->
   <div id="app-shell" class="hidden min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row">
-    <aside class="w-full md:w-64 md:h-screen md:sticky md:top-0 bg-panel border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between shrink-0">
+    <aside id="app-sidebar" class="w-full md:w-64 md:h-screen md:sticky md:top-0 bg-[#161513] text-stone-200 border-b md:border-b-0 md:border-r border-stone-800 flex flex-col justify-between shrink-0">
       <div class="flex-1 overflow-y-auto">
-        <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-600 dark:text-sky-400">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 21h18" />
-                <path d="M5 21V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14" />
-                <path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4" />
-                <path d="M9 9h.01M15 9h.01M9 12h.01M15 12h.01" />
-              </svg>
-            </span>
-            <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Hotel <span class="text-sky-600 dark:text-sky-400">MS</span></span>
+        <!-- Brand Masthead -->
+        <div class="px-5 h-16 border-b border-stone-800/90 flex items-center justify-between">
+          <div class="flex items-baseline gap-2">
+            <span class="font-serif text-2xl tracking-tight text-[#FAF8F5]">Hotel <span class="italic text-[#C89B54]">MS</span></span>
           </div>
-          <span id="db-mode-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+          <span id="db-mode-badge" class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             Ready
           </span>
         </div>
 
-        <div class="px-5 py-3.5 bg-obsidian/70 border-b border-slate-200 dark:border-slate-800">
-          <p id="current-user-name" class="text-sm font-semibold text-slate-900 dark:text-white truncate">User</p>
-          <span id="current-user-role-badge" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+        <!-- Operator / Guest Identity Strip -->
+        <div class="px-5 py-3.5 bg-[#1D1C19] border-b border-stone-800/90 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[10px] font-mono uppercase tracking-wider text-stone-500">Signed in as</p>
+            <p id="current-user-name" class="text-sm font-medium text-stone-100 truncate mt-0.5">User</p>
+          </div>
+          <span id="current-user-role-badge" class="shrink-0 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-stone-800 text-[#C89B54] border border-stone-700">
             ROLE
           </span>
         </div>
 
-        <nav id="sidebar-nav" class="p-3 space-y-1"></nav>
+        <!-- Navigation -->
+        <nav id="sidebar-nav" class="p-3 space-y-0.5"></nav>
       </div>
 
-      <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-panel shrink-0 space-y-2">
+      <!-- Bottom Utility Actions -->
+      <div class="p-3.5 border-t border-stone-800/90 bg-[#161513] shrink-0 space-y-1.5">
         <button type="button" onclick="window.openChangePasswordModal && window.openChangePasswordModal()"
-          class="w-full py-2 px-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-semibold transition cursor-pointer">
-          Change Password
+          class="w-full py-2 px-3 rounded-md bg-stone-800/80 hover:bg-stone-800 text-stone-200 border border-stone-700/80 text-xs font-medium transition cursor-pointer text-left flex items-center justify-between">
+          <span>Change Password</span>
+          <span class="font-mono text-[10px] text-stone-500">KEY</span>
         </button>
         <button type="button" onclick="window.doLogout && window.doLogout()"
-          class="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-300 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer">
-          Sign Out
+          class="w-full py-2 px-3 rounded-md hover:bg-rose-950/50 text-stone-400 hover:text-rose-300 text-xs font-medium transition cursor-pointer text-left flex items-center justify-between">
+          <span>Sign Out</span>
+          <span class="font-mono text-[10px] text-stone-600">EXIT</span>
         </button>
       </div>
     </aside>
 
-    <main class="flex-1 flex flex-col min-w-0 md:h-screen md:overflow-hidden">
+    <main class="flex-1 flex flex-col min-w-0 md:h-screen md:overflow-hidden bg-obsidian">
       <header class="min-h-16 py-2.5 md:py-0 md:h-16 px-6 bg-panel border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
-          <h2 id="module-title" class="text-lg font-semibold text-slate-900 dark:text-white">Dashboard</h2>
-          <p id="module-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Role-based workspace</p>
+          <h2 id="module-title" class="text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100">Dashboard</h2>
+          <p id="module-subtitle" class="text-[11px] text-stone-500 dark:text-stone-400">Role-based workspace</p>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
           <!-- MODULE SEARCH BAR -->
           <div class="relative flex items-center w-52 sm:w-64">
-            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="w-3.5 h-3.5 text-stone-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
@@ -235,29 +267,29 @@
               id="module-search-input"
               type="text"
               autocomplete="off"
-              placeholder="Search module..."
+              placeholder="Filter records..."
               aria-label="Search current module"
-              class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-obsidian border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 transition"
+              class="w-full pl-8 pr-7 py-1.5 rounded-md bg-obsidian border border-slate-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:border-sky-600 transition"
             />
             <button
               type="button"
               id="module-search-clear"
               aria-label="Clear search"
-              class="hidden absolute right-2 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              class="hidden absolute right-2 text-xs text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer"
             >
               ✕
             </button>
           </div>
           <div id="header-actions" class="flex items-center gap-2"></div>
-          <!-- TOP-RIGHT THEME DROPDOWN IN DASHBOARD HEADER -->
+          <!-- TOP-RIGHT THEME DROPDOWN -->
           <div class="relative inline-block">
             <select aria-label="Select Theme" onchange="window.applyTheme(this.value)"
-              class="theme-select appearance-none pl-3 pr-7 py-1.5 rounded-lg bg-obsidian border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-500 focus:outline-none focus:border-sky-500 transition cursor-pointer">
-              <option value="light">☀️ Light</option>
-              <option value="dark">🌙 Dark</option>
-              <option value="system">💻 System</option>
+              class="theme-select appearance-none pl-2.5 pr-6 py-1.5 rounded-md bg-obsidian border border-slate-200 dark:border-slate-700 text-[11px] font-semibold uppercase tracking-wider text-stone-700 dark:text-stone-200 hover:border-sky-600 focus:outline-none transition cursor-pointer">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
             </select>
-            <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-slate-400">▼</span>
+            <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[9px] text-stone-400">▼</span>
           </div>
         </div>
       </header>
@@ -267,8 +299,8 @@
   </div>
 
   <!-- MODAL -->
-  <div id="modal-backdrop" class="fixed inset-0 bg-black/50 dark:bg-black/70 hidden items-center justify-center p-4 z-50">
-    <div id="modal-content" class="bg-panel border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl"></div>
+  <div id="modal-backdrop" class="fixed inset-0 bg-stone-950/60 backdrop-blur-[1px] hidden items-center justify-center p-4 z-50">
+    <div id="modal-content" class="bg-panel border border-slate-200 dark:border-slate-700 rounded-lg w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 shadow-xl"></div>
   </div>
 
   <!-- INVISIBLE RECAPTCHA ANCHOR FOR LIVE +63 SMS VERIFICATION -->
@@ -313,12 +345,12 @@
       document.getElementById("signup-error").classList.add("hidden");
 
       document.getElementById("tab-signin").className = isSignIn
-        ? "py-2 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-semibold cursor-pointer"
-        : "py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent text-xs font-semibold cursor-pointer";
+        ? "pb-2.5 border-b-2 border-sky-600 text-stone-900 dark:text-white text-xs font-semibold tracking-wide cursor-pointer transition"
+        : "pb-2.5 border-b-2 border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white text-xs font-semibold tracking-wide cursor-pointer transition";
 
       document.getElementById("tab-signup").className = !isSignIn
-        ? "py-2 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-semibold cursor-pointer"
-        : "py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent text-xs font-semibold cursor-pointer";
+        ? "pb-2.5 border-b-2 border-sky-600 text-stone-900 dark:text-white text-xs font-semibold tracking-wide cursor-pointer transition"
+        : "pb-2.5 border-b-2 border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white text-xs font-semibold tracking-wide cursor-pointer transition";
     };
 
     document.getElementById("login-form").addEventListener("keydown", function (e) {
