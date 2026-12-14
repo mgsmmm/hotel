@@ -157,7 +157,7 @@ function buildRightPreviewCardHtml(room, selectedTier, tierRoomCount, currency, 
     return `
       <div class="bg-panel border border-slate-800 rounded-2xl p-5 shadow-xl">
         <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Room Category Preview</p>
-        <h3 class="text-base font-bold text-black mt-0.5">${selectedTier ? `${escapeHtml(selectedTier)} Tier` : "Select a Tier First"}</h3>
+        <h3 class="text-base font-bold text-white mt-0.5">${selectedTier ? `${escapeHtml(selectedTier)} Tier` : "Select a Tier First"}</h3>
         <p class="text-xs text-slate-400 mt-1">${escapeHtml(tierNote)}</p>
       </div>
     `;
@@ -344,19 +344,19 @@ function buildTierDropdownItemsHtml(tiers, selectedTier, currency, state) {
           data-tier-value="${escapeAttr(t.tier)}"
           class="group w-full text-left px-3.5 py-2.5 transition flex flex-col gap-0.5 cursor-pointer border-b last:border-b-0 border-slate-800/70 ${
             isSelected
-              ? "bg-sky-500/20 text-sky-300"
-              : "text-white hover:bg-sky-500/15"
+              ? "bg-sky-500/20 text-black font-semibold"
+              : "text-black hover:bg-sky-500/15"
           }"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-medium">${escapeHtml(t.tier)}</span>
-            <span class="text-[11px] font-mono text-slate-400 group-hover:text-sky-300 shrink-0">
+            <span class="text-sm font-medium text-black">${escapeHtml(t.tier)}</span>
+            <span class="text-[11px] font-mono text-slate-500 group-hover:text-sky-700 shrink-0">
               ${t.rooms.length} avail • from ${currency}${Number(t.minRate).toLocaleString()}/night
             </span>
           </div>
           ${
             tierDesc
-              ? `<span class="hidden group-hover:block text-[11px] text-sky-300 leading-snug pt-0.5">
+              ? `<span class="hidden group-hover:block text-[11px] text-sky-700 leading-snug pt-0.5">
                   ${escapeHtml(tierDesc)}
                 </span>`
               : ""
@@ -384,12 +384,12 @@ function buildRoomDropdownItemsHtml(tierRooms, selectedRoomId, selectedTier, cur
           data-room-value="${escapeAttr(r.id)}"
           class="w-full text-left px-3.5 py-2 transition flex items-center justify-between gap-2 cursor-pointer border-b last:border-b-0 border-slate-800/70 ${
             isSelected
-              ? "bg-sky-500/20 text-sky-300"
-              : "text-white hover:bg-sky-500/15"
+              ? "bg-sky-500/20 text-black font-semibold"
+              : "text-black hover:bg-sky-500/15"
           }"
         >
-          <span class="text-sm font-medium">Room ${escapeHtml(r.roomNumber)}</span>
-          <span class="text-xs font-mono text-slate-400 shrink-0">${currency}${Number(r.rate || 0).toLocaleString()} / night</span>
+          <span class="text-sm font-medium text-black">Room ${escapeHtml(r.roomNumber)}</span>
+          <span class="text-xs font-mono text-slate-500 shrink-0">${currency}${Number(r.rate || 0).toLocaleString()} / night</span>
         </button>
       `;
     })
