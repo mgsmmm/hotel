@@ -54,17 +54,17 @@ export function renderReservations(container, state, helpers) {
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-xs font-medium text-sky-400 mb-1">1. Check-In</label>
-              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              <input id="res-in" type="date" value="${today}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
             </div>
             <div>
               <label class="block text-xs font-medium text-sky-400 mb-1">Check-Out</label>
-              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-white" />
+              <input id="res-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs text-black" />
             </div>
           </div>
 
           <div>
             <label id="res-room-label" class="block text-xs text-slate-400 mb-1">2. Assign Available Room (${initialAvailableRooms.length} available)</label>
-            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white">
+            <select id="res-room" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-black">
               ${
                 initialAvailableRooms.length === 0
                   ? `<option value="">No rooms available for selected dates</option>`
