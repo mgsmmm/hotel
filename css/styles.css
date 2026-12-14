@@ -1,27 +1,30 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  /* Warm Architectural Stone & Linen Palette (Light Mode) */
-  --bg-canvas: #f7f6f2;
-  --bg-panel: #ffffff;
-  --bg-card: #f1efe9;
-  --border-subtle: #e5e2d9;
-  --brand-primary: #0f766e;      /* Deep Hospitality Teal */
-  --brand-primary-hover: #115e59;
-  --brand-tint: rgba(15, 118, 110, 0.09);
-  --brand-border: rgba(15, 118, 110, 0.28);
+  /* Warm Architectural Alabaster & Linen (Light Mode) */
+  --bg-canvas: #F4F2ED;
+  --bg-panel: #FFFFFF;
+  --bg-card: #ECE9E1;
+  --border-subtle: #DDD8CE;
+
+  /* Heritage Hospitality Pine (Replaces generic AI teal/sky) */
+  --brand-primary: #1E3A2F;
+  --brand-primary-hover: #142820;
+  --brand-tint: rgba(30, 58, 47, 0.08);
+  --brand-border: rgba(30, 58, 47, 0.28);
 }
 
 html.dark {
-  /* Warm Espresso Charcoal & Brass Palette (Dark Mode) */
-  --bg-canvas: #121210;
-  --bg-panel: #1a1917;
-  --bg-card: #242320;
-  --border-subtle: #2e2c28;
-  --brand-primary: #2dd4bf;
-  --brand-primary-hover: #14b8a6;
-  --brand-tint: rgba(45, 212, 191, 0.11);
-  --brand-border: rgba(45, 212, 191, 0.26);
+  /* Deep Espresso Charcoal & Aged Brass (Dark Mode) */
+  --bg-canvas: #121110;
+  --bg-panel: #191816;
+  --bg-card: #22201D;
+  --border-subtle: #2D2A26;
+
+  --brand-primary: #C89B54;
+  --brand-primary-hover: #D6AC69;
+  --brand-tint: rgba(200, 155, 84, 0.12);
+  --brand-border: rgba(200, 155, 84, 0.32);
 }
 
 body {
@@ -29,31 +32,44 @@ body {
   letter-spacing: -0.01em;
 }
 
-.font-mono {
-  font-family: 'JetBrains Mono', monospace;
+.font-serif {
+  font-family: 'Instrument Serif', Georgia, serif;
 }
 
-/* Refine overly bubbly AI corners into crisp architectural radii */
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabular figures on tables & metric counters so columns align like real PMS software */
+table,
+td,
+th {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp Architectural Radii (Eliminates bubbly AI card look) */
 .rounded-2xl {
-  border-radius: 0.75rem !important; /* 12px instead of 16px */
+  border-radius: 0.5rem !important; /* 8px */
 }
 
 .rounded-xl {
-  border-radius: 0.5rem !important;  /* 8px instead of 12px */
+  border-radius: 0.375rem !important; /* 6px */
 }
 
-/* Subtle physical depth on cards & modals instead of flat borders */
+.rounded-lg {
+  border-radius: 0.375rem !important; /* 6px */
+}
+
+/* Hairline border depth instead of soft SaaS shadows */
 .bg-panel {
-  box-shadow: 0 1px 2px rgba(24, 23, 20, 0.04), 0 1px 3px rgba(24, 23, 20, 0.03);
+  box-shadow: none;
 }
 
-html.dark .bg-panel {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-
-/* Replace generic Tailwind Sky Blue accents with Bespoke Hospitality Teal */
+/* Remap Tailwind Sky/Accent classes used in JS modules to Bespoke Hospitality Palette */
 .bg-sky-600,
-.bg-sky-500 {
+.bg-sky-500,
+.bg-sky-400 {
   background-color: var(--brand-primary) !important;
 }
 
@@ -67,6 +83,7 @@ html.dark .bg-panel {
   background-color: var(--brand-tint) !important;
 }
 
+.border-sky-600,
 .border-sky-500\/30,
 .border-sky-500\/25,
 .border-sky-400 {
@@ -78,11 +95,26 @@ html.dark .bg-panel {
   color: var(--brand-primary) !important;
 }
 
-.bg-sky-400 {
-  background-color: var(--brand-primary) !important;
+/* Dark Sidebar Navigation Styling (Keeps sidebar grounded & readable in both themes) */
+#app-sidebar button {
+  border-radius: 0.375rem !important;
+  color: #A8A29E;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-/* Warm Neutral Borders instead of Cold Slate-800 */
+#app-sidebar button:hover {
+  background-color: #23211E !important;
+  color: #FAF8F5 !important;
+}
+
+#app-sidebar button.bg-sky-500\/15,
+#app-sidebar button.bg-sky-500\/10 {
+  background-color: rgba(200, 155, 84, 0.14) !important;
+  border-color: rgba(200, 155, 84, 0.35) !important;
+  color: #E5C185 !important;
+}
+
+/* Warm Architectural Hairline Borders */
 .border-slate-800,
 .border-slate-800\/80,
 .border-slate-800\/70,
@@ -94,97 +126,99 @@ html.dark .bg-panel {
 
 /* Dark Mode Warm Text & Surfaces */
 html.dark .bg-slate-800 {
-  background-color: #262522 !important;
+  background-color: #252320 !important;
 }
 
 html.dark .hover\:bg-slate-800\/60:hover,
 html.dark .hover\:bg-slate-700:hover {
-  background-color: #2b2926 !important;
+  background-color: #2A2824 !important;
 }
 
 html.dark .text-slate-400 {
-  color: #9c988f !important;
+  color: #9E988E !important;
 }
 
 html.dark .text-slate-300,
 html.dark .text-slate-200 {
-  color: #e4e1da !important;
+  color: #E6E2D8 !important;
 }
 
-/* Light Mode Overrides (Warm Ink & Natural Contrast) */
+/* Light Mode Natural Ink & High-Contrast Operational Badges */
 html:not(.dark) #module-container .text-white,
 html:not(.dark) #modal-content .text-white {
-  color: #18181b !important;
+  color: #1C1917 !important;
 }
 
 html:not(.dark) #module-container .text-slate-200,
 html:not(.dark) #module-container .text-slate-300 {
-  color: #3f3f46 !important;
+  color: #44403C !important;
 }
 
 html:not(.dark) #module-container .text-slate-400 {
-  color: #71717a !important;
+  color: #78716C !important;
 }
 
 html:not(.dark) #module-container .bg-slate-800 {
-  background-color: #ebe8e0 !important;
-  color: #27272a !important;
+  background-color: #E8E4DA !important;
+  color: #292524 !important;
 }
 
 html:not(.dark) #module-container .text-sky-300,
-html:not(.dark) #sidebar-nav .text-sky-300,
 html:not(.dark) .text-sky-700 {
-  color: #0f766e !important;
+  color: #1E3A2F !important;
 }
 
 html:not(.dark) #module-container .text-emerald-300 {
-  color: #15803d !important;
+  color: #166534 !important;
 }
 
 html:not(.dark) #module-container .text-amber-300 {
-  color: #b45309 !important;
+  color: #9A3412 !important;
 }
 
 html:not(.dark) #module-container .text-rose-300 {
-  color: #be123c !important;
+  color: #9F1239 !important;
 }
 
 html:not(.dark) #module-container .text-indigo-300 {
-  color: #4338ca !important;
+  color: #3730A3 !important;
 }
 
 html:not(.dark) #module-container .text-purple-300 {
-  color: #6d28d9 !important;
+  color: #5B21B6 !important;
 }
 
 html:not(.dark) #module-container .text-cyan-300 {
-  color: #0e7490 !important;
+  color: #155E75 !important;
 }
 
 html:not(.dark) #module-container .text-teal-300 {
-  color: #0f766e !important;
+  color: #1E3A2F !important;
 }
 
 html:not(.dark) #module-container .text-blue-300 {
-  color: #1d4ed8 !important;
+  color: #1E40AF !important;
 }
 
-/* Crisp button text contrast */
+/* Primary Action Button Text Contrast */
+html:not(.dark) button.bg-sky-600,
 html:not(.dark) #module-container button.bg-sky-500,
 html:not(.dark) #module-container button.bg-emerald-500,
 html:not(.dark) #modal-content button.bg-sky-500 {
-  color: #ffffff !important;
+  color: #FAF8F5 !important;
 }
 
+html.dark button.bg-sky-600,
 html.dark #module-container button.bg-sky-500,
 html.dark #modal-content button.bg-sky-500 {
-  color: #091514 !important;
+  color: #141210 !important;
+  font-weight: 600;
 }
 
 /* Subtle Custom Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -192,10 +226,10 @@ html.dark #modal-content button.bg-sky-500 {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d6d2c8;
-  border-radius: 4px;
+  background: #CFC9BC;
+  border-radius: 3px;
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: #33312c;
+  background: #33302B;
 }
