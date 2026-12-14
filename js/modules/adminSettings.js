@@ -880,14 +880,43 @@ export function renderAdminSettings(container, appState, helpers) {
       let selectedImage = "";
 
       const getRoomTierValues = (tierName) => {
-        const cleanTier = String(tierName || "").trim().toLowerCase();
+        const cleanTier = String(tierName || "").trim();
+        const target = cleanTier.toLowerCase();
+        const targetSlug = getTierPreviewDocId(cleanTier).toLowerCase();
+
+        // 1. Match guestPortal.js: check latest "Updated Tier Preview" audit log
+        const latestAudit = [...(Array.isArray(appState.auditLogs) ? appState.auditLogs : [])]
+          .filter(
+            (a) =>
+              a.action === "Updated Tier Preview" &&
+              a.previewData &&
+              String(a.previewData.tier || a.target || "")
+                .trim()
+                .toLowerCase() === target
+          )
+          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+
+        // 2. Match guestPortal.js: check appState.roomPreviews
+        const previewRec =
+          (Array.isArray(appState.roomPreviews) ? appState.roomPreviews : []).find(
+            (p) =>
+              (targetSlug && String(p.id || "").toLowerCase() === targetSlug) ||
+              (target && String(p.tier || p.subTier || p.type || "").trim().toLowerCase() === target)
+          ) || null;
+
+        const merged = {
+          ...(previewRec || {}),
+          ...(latestAudit?.previewData || {})
+        };
+
+        // 3. Fallback to room-level custom fields ONLY (never default room.description)
         const roomsInTier = (appState.rooms || []).filter(
           (r) =>
-            getTierKey(r).toLowerCase() === cleanTier ||
+            getTierKey(r).toLowerCase() === target ||
             matchesCategoryOrTier(r, tierName)
         );
 
-        const pickField = (keys) => {
+        const pickRoomField = (keys) => {
           for (const room of roomsInTier) {
             if (!room) continue;
             for (const key of keys) {
@@ -899,24 +928,40 @@ export function renderAdminSettings(container, appState, helpers) {
           return "";
         };
 
-        const rawImage = pickField(["imageUrl", "image"]);
-        const rawSpecs = pickField(["specs", "customSpecs"]);
-        const rawDesc = pickField(["description"]);
-        const rawAmenities = pickField(["amenities", "customAmenities"]);
-        const rawBadge = pickField(["badge", "customBadge"]);
+        const rawImage =
+          merged.imageUrl ??
+          merged.image ??
+          merged.photoUrl ??
+          pickRoomField(["imageUrl", "image"]);
+
+        const rawSpecs =
+          merged.specs ??
+          pickRoomField(["customSpecs", "specs"]);
+
+        const rawDesc =
+          merged.description ??
+          pickRoomField(["customDescription"]);
+
+        const rawAmenities =
+          merged.amenities ??
+          pickRoomField(["customAmenities", "amenities"]);
+
+        const rawBadge =
+          merged.badge ??
+          pickRoomField(["customBadge", "badge"]);
 
         const amenities = Array.isArray(rawAmenities)
-          ? rawAmenities
-          : typeof rawAmenities === "string"
+          ? rawAmenities.map((s) => String(s).trim()).filter(Boolean)
+          : typeof rawAmenities === "string" && rawAmenities.trim()
           ? rawAmenities.split(",").map((s) => s.trim()).filter(Boolean)
           : [];
 
         return {
-          image: typeof rawImage === "string" ? rawImage : "",
-          specs: typeof rawSpecs === "string" ? rawSpecs : "",
-          description: typeof rawDesc === "string" ? rawDesc : "",
+          image: typeof rawImage === "string" ? rawImage.trim() : "",
+          specs: typeof rawSpecs === "string" ? rawSpecs.trim() : "",
+          description: typeof rawDesc === "string" ? rawDesc.trim() : "",
           amenities,
-          badge: typeof rawBadge === "string" ? rawBadge : ""
+          badge: typeof rawBadge === "string" ? rawBadge.trim() : ""
         };
       };
 
@@ -1127,7 +1172,8 @@ export function renderAdminSettings(container, appState, helpers) {
               imageUrl: finalImage,
               image: finalImage,
               customSpecs: specs,
-              description,
+              customDescription: description,
+              ...(description ? { description } : {}),
               customAmenities: amenities,
               customBadge: badge,
               updatedAt: nowIso
