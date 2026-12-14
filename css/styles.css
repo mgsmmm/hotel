@@ -1,30 +1,41 @@
 @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  /* Warm Architectural Alabaster & Linen (Light Mode) */
   --bg-canvas: #F4F2ED;
   --bg-panel: #FFFFFF;
   --bg-card: #ECE9E1;
   --border-subtle: #DDD8CE;
 
-  /* Heritage Hospitality Pine (Replaces generic AI teal/sky) */
-  --brand-primary: #1E3A2F;
-  --brand-primary-hover: #142820;
-  --brand-tint: rgba(30, 58, 47, 0.08);
-  --brand-border: rgba(30, 58, 47, 0.28);
+  --action-create: #2563EB;
+  --action-create-hover: #1D4ED8;
+  --action-update: #059669;
+  --action-update-hover: #047857;
+  --action-edit: #4F46E5;
+  --action-delete: #E11D48;
+
+  --brand-primary: #2563EB;
+  --brand-primary-hover: #1D4ED8;
+  --brand-tint: rgba(37, 99, 235, 0.10);
+  --brand-border: rgba(37, 99, 235, 0.30);
 }
 
 html.dark {
-  /* Deep Espresso Charcoal & Aged Brass (Dark Mode) */
   --bg-canvas: #121110;
   --bg-panel: #191816;
   --bg-card: #22201D;
   --border-subtle: #2D2A26;
 
-  --brand-primary: #C89B54;
-  --brand-primary-hover: #D6AC69;
-  --brand-tint: rgba(200, 155, 84, 0.12);
-  --brand-border: rgba(200, 155, 84, 0.32);
+  --action-create: #3B82F6;
+  --action-create-hover: #2563EB;
+  --action-update: #10B981;
+  --action-update-hover: #059669;
+  --action-edit: #6366F1;
+  --action-delete: #F43F5E;
+
+  --brand-primary: #3B82F6;
+  --brand-primary-hover: #2563EB;
+  --brand-tint: rgba(59, 130, 246, 0.14);
+  --brand-border: rgba(59, 130, 246, 0.34);
 }
 
 body {
@@ -41,41 +52,53 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tabular figures on tables & metric counters so columns align like real PMS software */
 table,
 td,
 th {
   font-variant-numeric: tabular-nums;
 }
 
-/* Crisp Architectural Radii (Eliminates bubbly AI card look) */
 .rounded-2xl {
-  border-radius: 0.5rem !important; /* 8px */
+  border-radius: 0.5rem !important;
 }
 
 .rounded-xl {
-  border-radius: 0.375rem !important; /* 6px */
+  border-radius: 0.375rem !important;
 }
 
 .rounded-lg {
-  border-radius: 0.375rem !important; /* 6px */
+  border-radius: 0.375rem !important;
 }
 
-/* Hairline border depth instead of soft SaaS shadows */
 .bg-panel {
   box-shadow: none;
 }
 
-/* Remap Tailwind Sky/Accent classes used in JS modules to Bespoke Hospitality Palette */
 .bg-sky-600,
 .bg-sky-500,
 .bg-sky-400 {
-  background-color: var(--brand-primary) !important;
+  background-color: var(--action-create) !important;
+  color: #FFFFFF !important;
 }
 
 .hover\:bg-sky-500:hover,
 .hover\:bg-sky-400:hover {
-  background-color: var(--brand-primary-hover) !important;
+  background-color: var(--action-create-hover) !important;
+  color: #FFFFFF !important;
+}
+
+.bg-emerald-600,
+.bg-emerald-500,
+button[data-apply-rate] {
+  background-color: var(--action-update) !important;
+  color: #FFFFFF !important;
+}
+
+.hover\:bg-emerald-500:hover,
+.hover\:bg-emerald-400:hover,
+button[data-apply-rate]:hover {
+  background-color: var(--action-update-hover) !important;
+  color: #FFFFFF !important;
 }
 
 .bg-sky-500\/15,
@@ -92,10 +115,16 @@ th {
 
 .text-sky-600,
 .text-sky-400 {
-  color: var(--brand-primary) !important;
+  color: var(--action-create) !important;
 }
 
-/* Dark Sidebar Navigation Styling (Keeps sidebar grounded & readable in both themes) */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--action-create) !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+
 #app-sidebar button {
   border-radius: 0.375rem !important;
   color: #A8A29E;
@@ -109,12 +138,11 @@ th {
 
 #app-sidebar button.bg-sky-500\/15,
 #app-sidebar button.bg-sky-500\/10 {
-  background-color: rgba(200, 155, 84, 0.14) !important;
-  border-color: rgba(200, 155, 84, 0.35) !important;
+  background-color: rgba(200, 155, 84, 0.16) !important;
+  border-color: rgba(200, 155, 84, 0.38) !important;
   color: #E5C185 !important;
 }
 
-/* Warm Architectural Hairline Borders */
 .border-slate-800,
 .border-slate-800\/80,
 .border-slate-800\/70,
@@ -124,7 +152,6 @@ th {
   border-color: var(--border-subtle) !important;
 }
 
-/* Dark Mode Warm Text & Surfaces */
 html.dark .bg-slate-800 {
   background-color: #252320 !important;
 }
@@ -143,9 +170,8 @@ html.dark .text-slate-200 {
   color: #E6E2D8 !important;
 }
 
-/* Light Mode Natural Ink & High-Contrast Operational Badges */
-html:not(.dark) #module-container .text-white,
-html:not(.dark) #modal-content .text-white {
+html:not(.dark) #module-container :not(button).text-white,
+html:not(.dark) #modal-content :not(button).text-white {
   color: #1C1917 !important;
 }
 
@@ -165,57 +191,53 @@ html:not(.dark) #module-container .bg-slate-800 {
 
 html:not(.dark) #module-container .text-sky-300,
 html:not(.dark) .text-sky-700 {
-  color: #1E3A2F !important;
+  color: #1D4ED8 !important;
 }
 
 html:not(.dark) #module-container .text-emerald-300 {
-  color: #166534 !important;
+  color: #047857 !important;
 }
 
 html:not(.dark) #module-container .text-amber-300 {
-  color: #9A3412 !important;
+  color: #B45309 !important;
 }
 
 html:not(.dark) #module-container .text-rose-300 {
-  color: #9F1239 !important;
+  color: #BE123C !important;
 }
 
 html:not(.dark) #module-container .text-indigo-300 {
-  color: #3730A3 !important;
+  color: #4338CA !important;
 }
 
 html:not(.dark) #module-container .text-purple-300 {
-  color: #5B21B6 !important;
+  color: #6D28D9 !important;
 }
 
 html:not(.dark) #module-container .text-cyan-300 {
-  color: #155E75 !important;
+  color: #0E7490 !important;
 }
 
 html:not(.dark) #module-container .text-teal-300 {
-  color: #1E3A2F !important;
+  color: #0F766E !important;
 }
 
 html:not(.dark) #module-container .text-blue-300 {
-  color: #1E40AF !important;
+  color: #1D4ED8 !important;
 }
 
-/* Primary Action Button Text Contrast */
-html:not(.dark) button.bg-sky-600,
-html:not(.dark) #module-container button.bg-sky-500,
-html:not(.dark) #module-container button.bg-emerald-500,
-html:not(.dark) #modal-content button.bg-sky-500 {
-  color: #FAF8F5 !important;
-}
-
-html.dark button.bg-sky-600,
-html.dark #module-container button.bg-sky-500,
-html.dark #modal-content button.bg-sky-500 {
-  color: #141210 !important;
+button.bg-sky-600,
+button.bg-sky-500,
+button.bg-emerald-600,
+button.bg-emerald-500,
+button.bg-indigo-600,
+button.bg-indigo-500,
+button.bg-rose-600,
+button[data-apply-rate] {
+  color: #FFFFFF !important;
   font-weight: 600;
 }
 
-/* Subtle Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
