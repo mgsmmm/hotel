@@ -412,9 +412,11 @@ export function renderGuestPortal(container, state, helpers) {
 
   const myBookings = bookings.filter(
     (b) =>
-      b.status !== "checked_out" &&
+      String(b.status || "").toLowerCase() !== "checked_out" &&
       (b.guestUsername === user.username ||
-        b.guestName.toLowerCase().includes(user.name.toLowerCase()))
+        (!b.guestUsername &&
+          String(b.guestName || "").trim().toLowerCase() ===
+            String(user.name || "").trim().toLowerCase()))
   );
 
   container.innerHTML = `
@@ -597,6 +599,7 @@ export function renderGuestPortal(container, state, helpers) {
                     const addOnSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
                     const grossSub = roomSub + addOnSub;
                     const isPwdSenior = Boolean(b.isPwdSenior || Number(b.pwdSeniorDiscount || 0) > 0);
+                    const isCancelled = ["cancelled", "canceled"].includes(String(b.status || "").toLowerCase());
                     const paidAmount = Math.round(Number(b.amountPaid ?? b.depositPaid ?? b.downpaymentPaid ?? 0) * 100) / 100;
 
                     const {
@@ -616,17 +619,25 @@ export function renderGuestPortal(container, state, helpers) {
                           <div>
                             <div class="flex items-center gap-2 flex-wrap">
                               <span class="text-base font-bold text-white">Room ${b.roomNumber}</span>
-                              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 capitalize">
+                              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                                isCancelled
+                                  ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                                  : "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                              } capitalize">
                                 ${b.status.replace("_", " ")}
                               </span>
                               <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
-                                balanceDue <= 0
+                                isCancelled
+                                  ? Number(b.refundAmount || 0) > 0
+                                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                    : "bg-slate-500/15 text-slate-300 border border-slate-500/30"
+                                  : balanceDue <= 0
                                   ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                                   : paidAmount > 0
                                   ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
                                   : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                               }">
-                                ${balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "30% Deposit Paid" : "Payment Upon Check-In"}
+                                ${isCancelled ? (Number(b.refundAmount || 0) > 0 ? "Refund Due" : paidAmount > 0 ? "Deposit Forfeited" : "Cancelled") : balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "30% Deposit Paid" : "Payment Upon Check-In"}
                               </span>
                               ${
                                 isPwdSenior
@@ -648,7 +659,11 @@ export function renderGuestPortal(container, state, helpers) {
                             }
                             <p class="text-[11px] text-slate-400">Total Bill: <strong class="text-white font-mono">${fmtMoney(currency, total)}</strong></p>
                             <p class="text-[11px] text-emerald-400">Deposit Paid: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
-                            <p class="text-sm font-bold text-amber-300 pt-1">Balance Due: ${fmtMoney(currency, balanceDue)}</p>
+                            ${
+                              isCancelled
+                                ? `<p class="text-sm font-bold ${Number(b.refundAmount || 0) > 0 ? "text-amber-300" : "text-slate-400"} pt-1">${Number(b.refundAmount || 0) > 0 ? "Refund Due" : paidAmount > 0 ? "Deposit Forfeited" : "No Refund"}: ${fmtMoney(currency, Number(b.refundAmount || 0))}</p>`
+                                : `<p class="text-sm font-bold text-amber-300 pt-1">Balance Due: ${fmtMoney(currency, balanceDue)}</p>`
+                            }
                           </div>
                         </div>
 
@@ -681,6 +696,15 @@ export function renderGuestPortal(container, state, helpers) {
                                 : "Note: For stay extensions or date adjustments, please contact the front desk."
                             }
                           </p>
+                          ${
+                            String(b.status || "").toLowerCase() === "reserved"
+                              ? `<div class="pt-2">
+                                  <button type="button" data-guest-cancel-b="${b.id}" class="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer">Cancel Reservation</button>
+                                </div>`
+                              : isCancelled
+                              ? `<p class="text-[11px] text-rose-300 mt-2">Cancelled on ${b.cancelledAt ? new Date(b.cancelledAt).toLocaleString() : "recorded date"}.</p>`
+                              : ""
+                          }
                         </div>
                       </div>
                     `;
@@ -1228,4 +1252,106 @@ export function renderGuestPortal(container, state, helpers) {
       console.error(outerErr);
     }
   };
+
+  container.querySelectorAll("[data-guest-cancel-b]").forEach((btn) => {
+    btn.onclick = async () => {
+      const bookingId = btn.dataset.guestCancelB;
+      const booking = bookings.find((item) => item.id === bookingId);
+      if (!booking) {
+        alert("This reservation could not be found. Please refresh and try again.");
+        return;
+      }
+
+      const ownsBooking =
+        booking.guestUsername === user.username ||
+        (!booking.guestUsername &&
+          String(booking.guestName || "").trim().toLowerCase() ===
+            String(user.name || "").trim().toLowerCase());
+
+      if (!ownsBooking) {
+        alert("You can only cancel a reservation under your own account.");
+        return;
+      }
+
+      if (String(booking.status || "").toLowerCase() !== "reserved") {
+        alert("Only reservations that have not been checked in can be cancelled online.");
+        return;
+      }
+
+      const paidAmount = Math.max(
+        0,
+        Math.round(Number(booking.amountPaid ?? booking.depositPaid ?? booking.downpaymentPaid ?? 0) * 100) / 100
+      );
+      const checkInTime = new Date(`${booking.checkIn}T14:00:00`).getTime();
+      const refundEligible = Number.isFinite(checkInTime) && checkInTime - Date.now() >= 48 * 60 * 60 * 1000;
+      const refundAmount = refundEligible ? paidAmount : 0;
+      const policyMessage = refundAmount > 0
+        ? `You are cancelling more than 48 hours before check-in. Your full payment of ${fmtMoney(currency, refundAmount)} will be marked as REFUND DUE.`
+        : paidAmount > 0
+        ? `This cancellation is within 48 hours of check-in or after the check-in time. The paid deposit of ${fmtMoney(currency, paidAmount)} will be forfeited under the refund policy.`
+        : "No payment has been recorded, so no refund is due.";
+
+      if (!confirm(`Cancel Room ${booking.roomNumber} (${booking.checkIn} → ${booking.checkOut})?\n\n${policyMessage}\n\nThis action cannot be undone.`)) {
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Cancelling...";
+
+      try {
+        const nowIso = new Date().toISOString();
+        const refundStatus = refundAmount > 0
+          ? "due"
+          : paidAmount > 0
+          ? "forfeited"
+          : "not_applicable";
+
+        const cancellationUpdates = {
+          status: "cancelled",
+          cancelledAt: nowIso,
+          cancelledByUsername: user.username,
+          cancelledByRole: "guest",
+          refundAmount,
+          refundStatus
+        };
+
+        await updateRecord("bookings", booking.id, cancellationUpdates);
+        Object.assign(booking, cancellationUpdates);
+
+        // Audit logging is secondary: a logging failure must not misreport cancellation.
+        try {
+          await createRecord("audit_logs", {
+            action: "Guest Cancelled Reservation",
+            target: `Room ${booking.roomNumber} (${booking.guestName})`,
+            details: `Guest cancellation • ${booking.checkIn} → ${booking.checkOut} • Paid: ${fmtMoney(currency, paidAmount)} • Refund ${refundStatus}: ${fmtMoney(currency, refundAmount)}`,
+            guestName: booking.guestName,
+            guestUsername: user.username,
+            refundAmount,
+            refundStatus,
+            actorName: user.name || user.username,
+            actorUsername: user.username,
+            actorRole: "Hotel Guest",
+            createdAt: nowIso
+          });
+        } catch (auditErr) {
+          console.error("Guest cancellation audit log failed:", auditErr);
+        }
+
+        // Cancelled bookings are ignored by date-based availability checks.
+        // Leave global room status unchanged to protect other active stays.
+        renderGuestPortal(container, state, helpers);
+
+        alert(
+          refundAmount > 0
+            ? `Reservation cancelled. ${fmtMoney(currency, refundAmount)} is marked as refund due. The hotel must process the refund.`
+            : "Reservation cancelled. The deposit is forfeited under the 48-hour refund policy."
+        );
+      } catch (err) {
+        console.error("Guest cancellation error:", err);
+        alert(err?.message || "Unable to cancel this reservation. Please try again.");
+        btn.disabled = false;
+        btn.textContent = "Cancel Reservation";
+      }
+    };
+  });
 }
