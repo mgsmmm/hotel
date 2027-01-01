@@ -736,7 +736,7 @@ window.openGuestPasswordReset = function () {
       <div id="gpr-step-1" class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
-          <input id="gpr-contact" type="text" placeholder="youemail or 09171234567"
+          <input id="gpr-contact" type="text" placeholder="you@example.com or 09171234567"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
         <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>

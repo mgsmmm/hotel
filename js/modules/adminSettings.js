@@ -674,7 +674,7 @@ export function renderAdminSettings(container, appState, helpers) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Email Address</label>
-                <input id="new-staff-email" type="email" required placeholder="nameemail"
+                <input id="new-staff-email" type="email" required placeholder="name@example.com"
                   class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
               </div>
 
