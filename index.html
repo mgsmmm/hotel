@@ -86,7 +86,7 @@ Your digital front desk—book your next stay, explore room details, and manage 
         <!-- SIGN IN FORM -->
         <form id="login-form" onsubmit="return false;" class="space-y-4">
           <div>
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1.5">Username</label>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1.5">Email or username</label>
             <input id="login-username" type="text" autocomplete="username" placeholder="e.g. frontdesk01"
               class="w-full px-3.5 py-2.5 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600 transition" />
           </div>
@@ -140,16 +140,10 @@ Your digital front desk—book your next stay, explore room details, and manage 
                 class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm font-mono text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
             </div>
             <div>
-              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Gmail Address</label>
-              <input id="signup-email" type="email" placeholder="you@gmail.com"
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Email Address</label>
+              <input id="signup-email" type="email" placeholder="youemail"
                 class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
             </div>
-          </div>
-
-          <div>
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1">Username</label>
-            <input id="signup-username" type="text" autocomplete="username" placeholder="Choose username"
-              class="w-full px-3.5 py-2 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600" />
           </div>
 
           <div>
@@ -172,7 +166,7 @@ Your digital front desk—book your next stay, explore room details, and manage 
               <button type="button" onclick="window.openPrivacyPolicyModal && window.openPrivacyPolicyModal()"
                 class="text-sky-600 dark:text-sky-400 hover:underline font-medium cursor-pointer">
                 Privacy Policy
-              </button>
+              </button> and <button type="button" onclick="window.openTermsModal()" class="underline">Terms &amp; Refund Policy</button>
               and consent to the processing of my account and booking details.
             </span>
           </label>

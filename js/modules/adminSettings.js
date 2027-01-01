@@ -22,7 +22,7 @@ const ROLE_LABELS = {
 
 const STAFF_ROLES = ["admin", "front_desk", "housekeeping"];
 
-const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
+const GMAIL_REGEX = /^[a-z0-9._%+-]+@[^\s@]+\.[a-z]{2,}$/i;
 const PH_MOBILE_REGEX = /^09\d{9}$/;
 
 function escapeHtml(str) {
@@ -659,11 +659,6 @@ export function renderAdminSettings(container, appState, helpers) {
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
-                <input id="new-staff-username" type="text" required placeholder="e.g. anareyes"
-                  class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-              </div>
 
               <div>
                 <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Staff Role</label>
@@ -678,8 +673,8 @@ export function renderAdminSettings(container, appState, helpers) {
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Gmail Address</label>
-                <input id="new-staff-email" type="email" required placeholder="name@gmail.com"
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Email Address</label>
+                <input id="new-staff-email" type="email" required placeholder="nameemail"
                   class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
               </div>
 
@@ -1488,7 +1483,7 @@ export function renderAdminSettings(container, appState, helpers) {
     createForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = container.querySelector("#new-staff-name").value.trim();
-      const username = container.querySelector("#new-staff-username").value.trim().toLowerCase();
+      const username = container.querySelector("#new-staff-email").value.trim().toLowerCase();
       const role = container.querySelector("#new-staff-role").value;
       const email = container.querySelector("#new-staff-email").value.trim().toLowerCase();
       const phone = normalizePhMobile(container.querySelector("#new-staff-phone").value);
@@ -1505,7 +1500,7 @@ export function renderAdminSettings(container, appState, helpers) {
       }
 
       if (!GMAIL_REGEX.test(email)) {
-        alert("Please enter a valid @gmail.com address.");
+        alert("Please enter a valid email address.");
         return;
       }
 

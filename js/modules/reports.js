@@ -152,7 +152,7 @@ function getPaymentAmount(p, bookings = [], folioItems = [], taxRate = 12) {
     const items = folioItems.filter((f) => f.bookingId === p.bookingId && !f.voided);
     if (items.length > 0) {
       const folioSub = items.reduce((s, f) => s + Number(f.amount || 0), 0);
-      return folioSub + folioSub * (taxRate / 100);
+      return folioSub;
     }
 
     const booking = bookings.find((b) => b.id === p.bookingId);
@@ -184,7 +184,24 @@ function getFilterTitleLabel(filterVal) {
   }
 }
 
-export function renderReports(container, state, helpers) {
+let period = 30;
+export function renderReports(...args) {
+  renderReportsBase(...args);
+  const [container, state] = args;
+  if (state.user?.role !== "admin") return;
+  const since = Date.now() - period * 86400000;
+  const recent = (d) => new Date(d || 0).getTime() >= since;
+  const pays = (state.payments || []).filter((p) => recent(p.paidAt || p.createdAt));
+  const cancels = (state.auditLogs || []).filter((l) => l.action === "Cancelled Reservation");
+  const refunds = cancels.filter((l) => recent(l.createdAt)).reduce((s, l) => s + Number(l.refundAmount || 0), 0);
+  const gross = pays.reduce((s, p) => s + getPaymentAmount(p, state.bookings, state.folioItems), 0);
+  const rebooked = new Set(pays.filter((p) => cancels.some((c) => c.guestName === p.guestName && c.createdAt < (p.paidAt || p.createdAt))).map((p) => p.bookingId)).size;
+  const money = (n) => `${state.settings?.[0]?.currency || "₱"}${n.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+  const buttons = [[7, "Week"], [30, "Month"], [365, "Year"]].map(([d, t]) => `<button type="button" data-period="${d}" class="px-3 py-1 rounded-lg border text-xs ${d === period ? "bg-sky-600 text-white" : ""}">${t}</button>`).join(" ");
+  container.insertAdjacentHTML("afterbegin", `<div class="mb-4 p-4 rounded-xl border border-slate-700">${buttons}<p class="mt-2 text-sm">Last ${period} days: net ${money(gross - refunds)} · refunds ${money(refunds)} · rebookings ${rebooked}</p></div>`);
+  container.querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { period = Number(b.dataset.period); renderReports(...args); }));
+}
+function renderReportsBase(container, state, helpers) {
   const { rooms, bookings, payments, settings } = state;
   const folioItems = state.folioItems || [];
   const auditLogs = state.auditLogs || [];

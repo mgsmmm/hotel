@@ -294,13 +294,13 @@ export function calculateBillBreakdown({
   amountPaid = 0
 }) {
   const cleanGross = Math.max(0, Math.round(Number(grossSubtotal || 0) * 100) / 100);
-  const pwdSeniorDiscount = isPwdSenior
-    ? Math.round(cleanGross * 0.2 * 100) / 100
-    : 0;
-  const discountedSubtotal = Math.max(0, Math.round((cleanGross - pwdSeniorDiscount) * 100) / 100);
+  const rate = Number(taxRate || 0) / 100;
+  const net = cleanGross / (1 + rate); // listed prices already include VAT
+  const totalBill = Math.round((isPwdSenior ? net * 0.8 : cleanGross) * 100) / 100;
+  const pwdSeniorDiscount = Math.round((cleanGross - totalBill) * 100) / 100;
   const effectiveTaxRate = isPwdSenior ? 0 : Number(taxRate || 0);
-  const tax = Math.round(discountedSubtotal * (effectiveTaxRate / 100) * 100) / 100;
-  const totalBill = Math.round((discountedSubtotal + tax) * 100) / 100;
+  const tax = isPwdSenior ? 0 : Math.round((cleanGross - net) * 100) / 100;
+  const discountedSubtotal = Math.round((totalBill - tax) * 100) / 100;
   const paidNow = Math.round(Number(amountPaid || 0) * 100) / 100;
   const balanceDue = Math.max(0, Math.round((totalBill - paidNow) * 100) / 100);
 
@@ -531,7 +531,7 @@ export function renderGuestPortal(container, state, helpers) {
               <span id="dp-subtotal" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
             <div class="flex justify-between text-slate-400">
-              <span>VAT / Service Tax (${taxRate}%)</span>
+              <span>VAT included (${taxRate}%)</span>
               <span id="dp-tax" class="font-mono text-slate-200">${currency}0.00</span>
             </div>
             <div class="flex justify-between text-slate-300 pt-1 border-t border-slate-800">
@@ -553,6 +553,8 @@ export function renderGuestPortal(container, state, helpers) {
 
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Special Requests (Optional)</label>
+            <button type="button" onclick="window.openTermsModal()" class="underline text-xs text-slate-300 mb-2">Terms &amp; Refund Policy (free cancellation up to 48h before check-in)</button>
+            <input id="gb-qty" type="number" min="1" max="10" value="1" aria-label="Number of rooms" title="Number of rooms (same rate; price shown is per room)" class="w-full mb-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white" />
             <input id="gb-notes" type="text" placeholder="Extra pillows, late arrival, etc."
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
           </div>
@@ -1031,6 +1033,15 @@ export function renderGuestPortal(container, state, helpers) {
       });
 
       const depositPaid = Math.round(calc.totalBill * 0.3 * 100) / 100;
+      const qty = Math.max(1, Math.floor(Number(document.getElementById("gb-qty")?.value) || 1));
+      const others = currentTierRooms.filter((r) => r.id !== room.id && Number(r.rate) === Number(room.rate) && isRoomAvailableForDates(r, bookings, checkIn, checkOut));
+      if (qty > others.length + 1) {
+        alert(`Only ${others.length + 1} room(s) of this type are free for those dates.`);
+        isSubmittingForm = false;
+        updateSummary();
+        return;
+      }
+      const picked = [room, ...others.slice(0, qty - 1)];
       const dummyAcct = DUMMY_PAYMENT_ACCOUNTS[method] || DUMMY_PAYMENT_ACCOUNTS["GCash / E-Wallet"];
 
       helpers.openModal(`
@@ -1060,7 +1071,7 @@ export function renderGuestPortal(container, state, helpers) {
             </div>
             <div class="flex items-center justify-between">
               <span class="text-slate-400">30% Deposit to Pay</span>
-              <span class="font-mono text-sm font-bold text-emerald-400">${fmtMoney(currency, depositPaid)}</span>
+              <span class="font-mono text-sm font-bold text-emerald-400">${fmtMoney(currency, depositPaid * picked.length)}</span>
             </div>
           </div>
 
@@ -1076,7 +1087,7 @@ export function renderGuestPortal(container, state, helpers) {
             <div class="flex justify-end gap-2 pt-1">
               <button type="button" id="cancel-test-pay-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">Cancel</button>
               <button type="submit" id="confirm-test-pay-btn" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer">
-                Pay ${fmtMoney(currency, depositPaid)} &amp; Confirm
+                Pay ${fmtMoney(currency, depositPaid * picked.length)} &amp; Confirm
               </button>
             </div>
           </form>
@@ -1123,7 +1134,7 @@ export function renderGuestPortal(container, state, helpers) {
             isConfirmingPayment = false;
             if (confirmBtn) {
               confirmBtn.disabled = false;
-              confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid)} & Confirm`;
+              confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid * picked.length)} & Confirm`;
             }
             if (cancelBtn) cancelBtn.disabled = false;
             return;
@@ -1134,6 +1145,7 @@ export function renderGuestPortal(container, state, helpers) {
           const nowIso = new Date().toISOString();
           const receiptNo = "DEP-" + Math.floor(100000 + Math.random() * 900000);
 
+          for (const room of picked) {
           const createdBooking = await createRecord("bookings", {
             roomId: room.id,
             roomNumber: room.roomNumber,
@@ -1169,7 +1181,7 @@ export function renderGuestPortal(container, state, helpers) {
             roomNumber: room.roomNumber,
             guestName,
             paymentType: "30% Online Deposit (Test)",
-            subtotal: roomSubtotal,
+            subtotal: calc.discountedSubtotal,
             tax: calc.tax,
             totalPaid: depositPaid,
             method,
@@ -1195,15 +1207,16 @@ export function renderGuestPortal(container, state, helpers) {
           if (checkIn <= today && room.status === "available") {
             await updateRecord("rooms", room.id, { status: "reserved" });
           }
+          }
 
           closeModalAndUnlock();
-          alert(`Test deposit of ${fmtMoney(currency, depositPaid)} recorded for Room ${room.roomNumber} (${checkIn} → ${checkOut}).`);
+          alert(`Test deposit of ${fmtMoney(currency, depositPaid * picked.length)} recorded for Room ${picked.map((r) => r.roomNumber).join(", ")} (${checkIn} → ${checkOut}).`);
         } catch (err) {
           console.error("Booking error:", err);
           isConfirmingPayment = false;
           if (confirmBtn) {
             confirmBtn.disabled = false;
-            confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid)} & Confirm`;
+            confirmBtn.textContent = `Pay ${fmtMoney(currency, depositPaid * picked.length)} & Confirm`;
           }
           if (cancelBtn) cancelBtn.disabled = false;
           alert(err?.message || "Failed to record reservation. Please try again.");

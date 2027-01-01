@@ -104,7 +104,7 @@ export function renderReservations(container, state, helpers) {
               <span id="res-discount" class="font-mono">-${fmtMoney(currency, 0)}</span>
             </div>
             <div class="flex justify-between text-slate-400">
-              <span id="res-tax-label">VAT / Service Tax (${taxRate}%)</span>
+              <span id="res-tax-label">VAT included (${taxRate}%)</span>
               <span id="res-tax" class="font-mono text-slate-200">${fmtMoney(currency, 0)}</span>
             </div>
             <div class="flex justify-between font-bold text-white pt-1 border-t border-slate-800">
@@ -277,7 +277,7 @@ export function renderReservations(container, state, helpers) {
     }
     if (discEl) discEl.textContent = `-${fmtMoney(currency, calc.pwdSeniorDiscount)}`;
     if (taxLabelEl) {
-      taxLabelEl.textContent = isPwdSenior ? "VAT / Service Tax (Exempt - 0%)" : `VAT / Service Tax (${taxRate}%)`;
+      taxLabelEl.textContent = isPwdSenior ? "VAT included (Exempt - 0%)" : `VAT included (${taxRate}%)`;
     }
     if (taxEl) taxEl.textContent = fmtMoney(currency, calc.tax);
     if (totEl) totEl.textContent = fmtMoney(currency, calc.totalBill);
@@ -544,7 +544,7 @@ export function renderReservations(container, state, helpers) {
                 : ""
             }
             <div class="flex justify-between text-slate-400">
-              <span>VAT / Service Tax (${calc.effectiveTaxRate}%)</span>
+              <span>VAT included (${calc.effectiveTaxRate}%)</span>
               <span class="font-mono text-slate-200">${fmtMoney(currency, calc.tax)}</span>
             </div>
             <div class="flex justify-between font-bold text-emerald-400 pt-1.5 border-t border-slate-800">
@@ -727,7 +727,7 @@ export function renderReservations(container, state, helpers) {
                 : ""
             }
             <div class="flex justify-between text-slate-400">
-              <span>VAT / Service Tax (${calc.effectiveTaxRate}%)</span>
+              <span>VAT included (${calc.effectiveTaxRate}%)</span>
               <span class="font-mono text-slate-200">${fmtMoney(currency, calc.tax)}</span>
             </div>
             <div class="flex justify-between font-bold text-white pt-1.5 border-t border-slate-800">
@@ -848,10 +848,13 @@ export function renderReservations(container, state, helpers) {
         alert("Cannot cancel a reservation after the guest has already checked in.");
         return;
       }
-      if (b.roomId) {
-        await updateRecord("rooms", b.roomId, { status: "available", rush: false });
-      }
+      const paid = Number(b.amountPaid ?? b.depositPaid ?? 0);
+      const early = new Date(`${b.checkIn}T14:00:00`) - Date.now() >= 48 * 3600000;
+      const refund = early ? paid : 0;
+      if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
+      await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
       await deleteRecord("bookings", btn.dataset.cancelB);
+      if (b.roomId) await updateRecord("rooms", b.roomId, { status: "available", rush: false });
     };
   });
 }

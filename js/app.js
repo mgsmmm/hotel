@@ -110,7 +110,7 @@ function parseStrict11DigitPhPhone(raw) {
 }
 
 function isValidGmail(email) {
-  return /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(String(email || "").trim());
+  return /^[a-zA-Z0-9._%+-]+@[^\s@]+\.[a-z]{2,}$/i.test(String(email || "").trim());
 }
 
 function evaluateGuestPassword(pw) {
@@ -443,7 +443,7 @@ window.doLogin = async function () {
 
     const matchedUser = candidateUsers.find((u) => {
       const uName = String(u?.username || "").trim().toLowerCase();
-      if (uName !== username) return false;
+      if (uName !== username && String(u?.email || "").trim().toLowerCase() !== username) return false;
       const stored = String(u.password || "");
       return stored === hashedInput || stored === password;
     });
@@ -495,7 +495,7 @@ window.doSignup = async function () {
     const name = (document.getElementById("signup-name")?.value || "").trim();
     const phone = (document.getElementById("signup-phone")?.value || "").trim();
     const email = (document.getElementById("signup-email")?.value || "").trim();
-    const username = (document.getElementById("signup-username")?.value || "").trim();
+    const username = email.toLowerCase();
     const password = (document.getElementById("signup-password")?.value || "").trim();
     const agreedPrivacy = Boolean(document.getElementById("signup-privacy")?.checked);
     const errorEl = document.getElementById("signup-error");
@@ -520,7 +520,7 @@ window.doSignup = async function () {
 
     if (!isValidGmail(email)) {
       if (errorEl) {
-        errorEl.textContent = "Please use a valid @gmail.com email address.";
+        errorEl.textContent = "Please use a valid email email address.";
         errorEl.classList.remove("hidden");
       }
       return;
@@ -565,7 +565,7 @@ window.doSignup = async function () {
     );
     if (emailBound) {
       if (errorEl) {
-        errorEl.textContent = "That Gmail address is already bound to an account.";
+        errorEl.textContent = "That email address is already bound to an account.";
         errorEl.classList.remove("hidden");
       }
       return;
@@ -728,7 +728,7 @@ window.openGuestPasswordReset = function () {
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900 dark:text-white">Reset Password</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">@gmail.com</span> or signed-up 11-digit <span class="font-mono">09XXXXXXXXX</span> SMS.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">email</span> or signed-up 11-digit <span class="font-mono">09XXXXXXXXX</span> SMS.</p>
         </div>
         <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
       </div>
@@ -736,7 +736,7 @@ window.openGuestPasswordReset = function () {
       <div id="gpr-step-1" class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
-          <input id="gpr-contact" type="text" placeholder="you@gmail.com or 09171234567"
+          <input id="gpr-contact" type="text" placeholder="youemail or 09171234567"
             class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
         </div>
         <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
@@ -817,7 +817,7 @@ window.openGuestPasswordReset = function () {
     const parsed11 = !isGmail ? parseStrict11DigitPhPhone(rawInput) : null;
 
     if (!isGmail && !parsed11) {
-      err1.textContent = "Enter a valid @gmail.com address or a valid 11-digit number starting with 09 (09XXXXXXXXX).";
+      err1.textContent = "Enter a valid email address or a valid 11-digit number starting with 09 (09XXXXXXXXX).";
       err1.classList.remove("hidden");
       return;
     }
@@ -838,7 +838,7 @@ window.openGuestPasswordReset = function () {
 
     if (!matchedGuest) {
       err1.textContent = isGmail
-        ? "No signed-up guest account found with that @gmail.com address."
+        ? "No signed-up guest account found with that email address."
         : `The number ${parsed11.local11} is not signed up on any guest account.`;
       err1.classList.remove("hidden");
       return;
@@ -985,7 +985,7 @@ window.openPrivacyPolicyModal = function () {
       <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
         <div>
           <p class="font-semibold text-slate-900 dark:text-white">1. Information We Collect</p>
-          <p class="mt-0.5">We collect your full name, mobile number, Gmail address, username, reservation dates, billing/payment references, and service requests needed to manage your stay.</p>
+          <p class="mt-0.5">We collect your full name, mobile number, email address, username, reservation dates, billing/payment references, and service requests needed to manage your stay.</p>
         </div>
         <div>
           <p class="font-semibold text-slate-900 dark:text-white">2. How We Use Your Information</p>
@@ -1097,3 +1097,18 @@ async function bootstrap() {
 }
 
 bootstrap();
+
+window.openTermsModal = function () {
+  const d = document.createElement("dialog");
+  d.style.cssText = "max-width:32rem;padding:1.5rem;border-radius:12px;color:#111;background:#fff";
+  d.innerHTML = `<h3><b>Terms &amp; Refund Policy</b></h3>
+  <p><b>Booking:</b> A 30% deposit reserves each room. Prices include VAT. A valid ID is required at check-in (2:00 PM).</p>
+  <p><b>Refunds:</b> Cancel at least 48 hours before check-in for a full refund of what you paid. Later cancellations and no-shows forfeit the deposit. If the hotel cancels, you get a full refund.</p>
+  <p><b>Discounts:</b> Senior Citizen and PWD guests get 20% off and VAT exemption with a valid ID.</p>
+  <p><b>Privacy:</b> Your data is handled under the Data Privacy Act of 2012 (RA 10173). You may ask to access, correct or delete it.</p>
+  <p><b>Rules:</b> Guests are liable for damage to hotel property. Payments in this system are simulated.</p>
+  <form method="dialog"><button><b>Close</b></button></form>`;
+  document.body.appendChild(d);
+  d.onclose = () => d.remove();
+  d.showModal();
+};

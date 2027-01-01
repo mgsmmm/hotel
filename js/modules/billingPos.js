@@ -285,7 +285,7 @@ export function renderBillingPos(container, state, helpers, params = {}) {
                     : ""
                 }
                 <div class="flex justify-between text-slate-400">
-                  <span>VAT / Service Tax (${effectiveTaxRate}%)</span>
+                  <span>VAT included (${effectiveTaxRate}%)</span>
                   <span>${currency}${tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-slate-800/80">
