@@ -88,7 +88,7 @@ Your digital front desk—book your next stay, explore room details, and manage 
         <form id="login-form" onsubmit="return false;" class="space-y-4">
           <div>
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1.5">Email or username</label>
-            <input id="login-username" type="text" autocomplete="username" placeholder="e.g. frontdesk01"
+            <input id="login-username" type="text" autocomplete="username" placeholder="you@example.com"
               class="w-full px-3.5 py-2.5 rounded-md bg-panel border border-slate-300 dark:border-slate-700 text-sm text-stone-900 dark:text-white focus:outline-none focus:border-sky-600 transition" />
           </div>
 
@@ -345,5 +345,24 @@ Your digital front desk—book your next stay, explore room details, and manage 
   </script>
 
   <script type="module" src="js/app.js?v=15"></script>
+<script>
+  // Phone layout: the sidebar folds behind a Menu button.
+  (() => {
+    const side = document.getElementById("app-sidebar");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "menu-toggle";
+    btn.textContent = "Menu";
+    btn.setAttribute("aria-expanded", "false");
+    const set = (open) => {
+      side.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      btn.textContent = open ? "Close" : "Menu";
+    };
+    btn.onclick = () => set(!side.classList.contains("open"));
+    side.firstElementChild.firstElementChild.appendChild(btn);
+    side.addEventListener("click", (e) => { if (e.target.closest("[data-nav-id]")) set(false); });
+  })();
+</script>
 </body>
 </html>

@@ -291,3 +291,15 @@ html:not(.dark) input.bg-slate-900 { background:#fff !important; color:#171d24 !
 #app-sidebar [data-nav-id]:is([class*="bg-sky"], .active, [aria-current]) { font-weight:700; }
 #app-sidebar span[class*="border"]{background:var(--brand-tint)!important;border-color:var(--brand-border)!important;color:var(--brand-primary)!important}
 html.dark{--action-create:#2f7f68;--action-create-hover:#1f6652;--action-update:#2f7f68;--action-update-hover:#1f6652;--action-edit:#2f7f68}
+
+#menu-toggle { display:none; }
+@media (max-width:767px) {
+  #app-sidebar { position:sticky; top:0; z-index:30; max-height:100dvh; overflow-y:auto; }
+  #app-sidebar:not(.open) > :not(:first-child), #app-sidebar:not(.open) > :first-child > :not(:first-child) { display:none !important; }
+  #app-sidebar > :first-child > :first-child { display:flex; align-items:center; gap:8px; }
+  #menu-toggle { display:block; margin-left:auto; min-height:40px; padding:0 16px; border:1px solid var(--border-subtle) !important; font-weight:600; }
+  #app-sidebar [data-nav-id], #app-sidebar button { min-height:44px; }
+  #app-shell table { display:block; overflow-x:auto; white-space:nowrap; }
+  input, select, textarea { font-size:16px !important; }
+  input:not([type=checkbox]):not([type=radio]), select { min-height:44px; }
+}
