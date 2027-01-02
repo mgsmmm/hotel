@@ -837,7 +837,7 @@ window.openTermsModal = function () {
   d.style.cssText = "max-width:32rem;padding:1.5rem;border-radius:12px;color:#111;background:#fff";
   d.innerHTML = `<h3><b>Terms &amp; Refund Policy</b></h3>
   <p><b>Booking:</b> A 30% deposit reserves each room. Prices include VAT. A valid ID is required at check-in (2:00 PM).</p>
-  <p><b>Refunds:</b> Cancel at least 48 hours before check-in for a full refund of what you paid. Later cancellations and no-shows forfeit the deposit. If the hotel cancels, you get a full refund.</p>
+  <p><b>Refunds:</b> You get a full refund of what you paid if you ask to cancel within 48 hours of booking (no later than your check-in date), or at least 48 hours before check-in. Other cancellations and no-shows forfeit the deposit. If the hotel cancels, you get a full refund.</p>
   <p><b>Discounts:</b> Senior Citizen and PWD guests get 20% off and VAT exemption with a valid ID.</p>
   <p><b>Privacy:</b> Your data is handled under the Data Privacy Act of 2012 (RA 10173). You may ask to access, correct or delete it.</p>
   <p><b>Rules:</b> Guests are liable for damage to hotel property. Payments in this system are simulated.</p>

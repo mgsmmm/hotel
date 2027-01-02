@@ -34,7 +34,10 @@ async function cancelByStaff(b, state) {
   if (String(b.status || "").toLowerCase() === "checked_in") return alert("Cannot cancel a reservation after the guest has already checked in.");
   const paid = Number(b.amountPaid ?? b.depositPaid ?? 0);
   const asOf = b.cancelRequestedAt ? new Date(b.cancelRequestedAt) : new Date();
-  const refund = new Date(`${b.checkIn}T14:00:00`) - asOf >= 48 * 3600000 ? paid : 0;
+  const bookedAt = new Date(b.createdAt || (state.payments || []).find((p) => p.bookingId === b.id)?.paidAt || NaN);
+  const justBooked = asOf - bookedAt <= 48 * 3600000 && asOf <= new Date(`${b.checkIn}T23:59:59`);
+  const early = new Date(`${b.checkIn}T14:00:00`) - asOf >= 48 * 3600000;
+  const refund = justBooked || early ? paid : 0;
   if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
   const now = new Date().toISOString();
   await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: now });

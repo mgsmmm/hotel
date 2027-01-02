@@ -593,7 +593,7 @@ function renderGuestPortalBase(container, state, helpers) {
 
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Special Requests (Optional)</label>
-            <button type="button" onclick="window.openTermsModal()" class="underline text-xs text-slate-300 mb-2">Terms &amp; Refund Policy (free cancellation up to 48h before check-in)</button>
+            <button type="button" onclick="window.openTermsModal()" class="underline text-xs text-slate-300 mb-2">Terms &amp; Refund Policy (full refund within 48h of booking, or 48h+ before check-in)</button>
             <input id="gb-qty" type="number" min="1" max="10" value="1" aria-label="Number of rooms" title="Number of rooms (same rate; price shown is per room)" class="w-full mb-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white" />
             <input id="gb-notes" type="text" placeholder="Extra pillows, late arrival, etc."
               class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
@@ -1229,7 +1229,8 @@ function renderGuestPortalBase(container, state, helpers) {
             depositMethod: method,
             depositReference: finalRef,
             paymentStatus: "deposit_paid",
-            status: "reserved"
+            status: "reserved",
+            createdAt: new Date().toISOString()
           });
 
           if (createdBooking && !bookings.some((b) => b.id === createdBooking.id)) {
@@ -1302,7 +1303,7 @@ function renderGuestPortalBase(container, state, helpers) {
       if (!booking || String(booking.status).toLowerCase() !== "reserved") return alert("This reservation cannot be cancelled online.");
       const owns = booking.guestUsername === user.username || (!booking.guestUsername && String(booking.guestName || "").trim().toLowerCase() === String(user.name || "").trim().toLowerCase());
       if (!owns) return alert("You can only cancel your own reservation.");
-      if (!confirm(`Ask the hotel to cancel Room ${booking.roomNumber} (${booking.checkIn} → ${booking.checkOut})? Your booking stays active until staff approve it. Requests made 48 hours or more before check-in get a full refund.`)) return;
+      if (!confirm(`Ask the hotel to cancel Room ${booking.roomNumber} (${booking.checkIn} → ${booking.checkOut})? Your booking stays active until staff approve it. You get a full refund if you ask within 48 hours of booking (no later than your check-in date), or 48 hours or more before check-in.`)) return;
       const patch = { cancelRequestedAt: new Date().toISOString(), cancelRequestedBy: user.username };
       await updateRecord("bookings", booking.id, patch);
       Object.assign(booking, patch);
