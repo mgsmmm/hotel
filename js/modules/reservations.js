@@ -28,8 +28,46 @@ function isRoomAvailableExcludingBooking(room, bookings, checkIn, checkOut, excl
 
 let resStatusFilter = "ALL"; // "ALL" | "reserved" | "checked_in"
 
+// A guest's refund is judged by when they asked, not when staff approved.
+async function cancelByStaff(b, state) {
+  if (!b) return;
+  if (String(b.status || "").toLowerCase() === "checked_in") return alert("Cannot cancel a reservation after the guest has already checked in.");
+  const paid = Number(b.amountPaid ?? b.depositPaid ?? 0);
+  const asOf = b.cancelRequestedAt ? new Date(b.cancelRequestedAt) : new Date();
+  const refund = new Date(`${b.checkIn}T14:00:00`) - asOf >= 48 * 3600000 ? paid : 0;
+  if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
+  const now = new Date().toISOString();
+  await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: now });
+  const patch = { status: "cancelled", cancelledAt: now, cancelledByRole: "staff", refundAmount: refund, refundStatus: refund > 0 ? "due" : paid > 0 ? "forfeited" : "not_applicable" };
+  await updateRecord("bookings", b.id, patch);
+  Object.assign(b, patch);
+  const held = (state.bookings || []).some((x) => x.id !== b.id && x.roomId === b.roomId && ["reserved", "checked_in"].includes(x.status));
+  if (!held && (state.rooms || []).find((r) => r.id === b.roomId)?.status === "reserved") await updateRecord("rooms", b.roomId, { status: "available", rush: false });
+}
+
+function addRequestPanel(args) {
+  const [container, state] = args;
+  const asked = (state.bookings || []).filter((b) => b.status === "reserved" && b.cancelRequestedAt);
+  if (!asked.length) return;
+  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  container.insertAdjacentHTML("afterbegin", `<div class="mb-4 p-4 rounded-xl border border-rose-500/40 text-sm"><b>Cancellation requests</b>${asked.map((b) => `<p class="mt-2">Room ${esc(b.roomNumber)} · ${esc(b.guestName)} · ${esc(b.checkIn)} <button type="button" data-approve="${esc(b.id)}" class="ml-2 px-2 py-1 rounded bg-rose-600 text-white text-xs">Approve</button> <button type="button" data-reject="${esc(b.id)}" class="px-2 py-1 rounded border text-xs">Reject</button></p>`).join("")}</div>`);
+  const find = (id) => asked.find((x) => x.id === id);
+  container.querySelectorAll("[data-approve]").forEach((btn) => (btn.onclick = async () => {
+    await cancelByStaff(find(btn.dataset.approve), state);
+    renderReservations(...args);
+  }));
+  container.querySelectorAll("[data-reject]").forEach((btn) => (btn.onclick = async () => {
+    const b = find(btn.dataset.reject);
+    if (!confirm(`Reject the cancellation request from ${b.guestName}?`)) return;
+    await updateRecord("bookings", b.id, { cancelRequestedAt: "" });
+    b.cancelRequestedAt = "";
+    renderReservations(...args);
+  }));
+}
+
 export function renderReservations(...args) {
   renderReservationsBase(...args);
+  addRequestPanel(args);
   const [container, state] = args;
   const due = (state.bookings || []).filter((b) => b.status === "cancelled" && Number(b.refundAmount) > 0 && b.refundStatus !== "paid");
   if (!due.length) return;
@@ -673,6 +711,7 @@ function renderReservationsBase(container, state, helpers) {
         alert(`Room ${b.roomNumber} still has a checked-in guest. Check them out first.`);
         return;
       }
+      if (b.cancelRequestedAt) return alert("Approve or reject the cancellation request first.");
       const now = getLocalDateStr(0);
       if (now < b.checkIn || now >= b.checkOut) {
         alert(`Check-in not allowed today. This booking is for ${b.checkIn} to ${b.checkOut}.`);
@@ -882,20 +921,6 @@ function renderReservationsBase(container, state, helpers) {
   });
 
   container.querySelectorAll("[data-cancel-b]").forEach((btn) => {
-    btn.onclick = async () => {
-      const b = bookings.find((x) => x.id === btn.dataset.cancelB);
-      if (!b) return;
-      if (String(b.status || "").toLowerCase() === "checked_in") {
-        alert("Cannot cancel a reservation after the guest has already checked in.");
-        return;
-      }
-      const paid = Number(b.amountPaid ?? b.depositPaid ?? 0);
-      const early = new Date(`${b.checkIn}T14:00:00`) - Date.now() >= 48 * 3600000;
-      const refund = early ? paid : 0;
-      if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
-      await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
-      await updateRecord("bookings", b.id, { status: "cancelled", cancelledAt: new Date().toISOString(), cancelledByRole: "staff", refundAmount: refund, refundStatus: refund > 0 ? "due" : paid > 0 ? "forfeited" : "not_applicable" });
-      if (rooms.find((r) => r.id === b.roomId)?.status === "reserved") await updateRecord("rooms", b.roomId, { status: "available", rush: false });
-    };
+    btn.onclick = () => cancelByStaff(bookings.find((x) => x.id === btn.dataset.cancelB), state);
   });
 }

@@ -1292,107 +1292,23 @@ function renderGuestPortalBase(container, state, helpers) {
   };
 
   container.querySelectorAll("[data-guest-cancel-b]").forEach((btn) => {
-    btn.onclick = async () => {
-      const bookingId = btn.dataset.guestCancelB;
-      const booking = bookings.find((item) => item.id === bookingId);
-      if (!booking) {
-        alert("This reservation could not be found. Please refresh and try again.");
-        return;
-      }
-
-      const ownsBooking =
-        booking.guestUsername === user.username ||
-        (!booking.guestUsername &&
-          String(booking.guestName || "").trim().toLowerCase() ===
-            String(user.name || "").trim().toLowerCase());
-
-      if (!ownsBooking) {
-        alert("You can only cancel a reservation under your own account.");
-        return;
-      }
-
-      if (String(booking.status || "").toLowerCase() !== "reserved") {
-        alert("Only reservations that have not been checked in can be cancelled online.");
-        return;
-      }
-
-      const paidAmount = Math.max(
-        0,
-        Math.round(Number(booking.amountPaid ?? booking.depositPaid ?? booking.downpaymentPaid ?? 0) * 100) / 100
-      );
-      const checkInTime = new Date(`${booking.checkIn}T14:00:00`).getTime();
-      const refundEligible = Number.isFinite(checkInTime) && checkInTime - Date.now() >= 48 * 60 * 60 * 1000;
-      const refundAmount = refundEligible ? paidAmount : 0;
-      const policyMessage = refundAmount > 0
-        ? `You are cancelling more than 48 hours before check-in. Your full payment of ${fmtMoney(currency, refundAmount)} will be marked as REFUND DUE.`
-        : paidAmount > 0
-        ? `This cancellation is within 48 hours of check-in or after the check-in time. The paid deposit of ${fmtMoney(currency, paidAmount)} will be forfeited under the refund policy.`
-        : "No payment has been recorded, so no refund is due.";
-
-      if (!confirm(`Cancel Room ${booking.roomNumber} (${booking.checkIn} → ${booking.checkOut})?\n\n${policyMessage}\n\nThis action cannot be undone.`)) {
-        return;
-      }
-
+    const booking = bookings.find((item) => item.id === btn.dataset.guestCancelB);
+    if (booking?.cancelRequestedAt) {
       btn.disabled = true;
-      btn.textContent = "Cancelling...";
-
-      try {
-        const nowIso = new Date().toISOString();
-        const refundStatus = refundAmount > 0
-          ? "due"
-          : paidAmount > 0
-          ? "forfeited"
-          : "not_applicable";
-
-        const cancellationUpdates = {
-          status: "cancelled",
-          cancelledAt: nowIso,
-          cancelledByUsername: user.username,
-          cancelledByRole: "guest",
-          refundAmount,
-          refundStatus
-        };
-
-        await updateRecord("bookings", booking.id, cancellationUpdates);
-        Object.assign(booking, cancellationUpdates);
-
-        // Audit logging is secondary: a logging failure must not misreport cancellation.
-        try {
-          await createRecord("audit_logs", {
-            action: "Guest Cancelled Reservation",
-            target: `Room ${booking.roomNumber} (${booking.guestName})`,
-            details: `Guest cancellation • ${booking.checkIn} → ${booking.checkOut} • Paid: ${fmtMoney(currency, paidAmount)} • Refund ${refundStatus}: ${fmtMoney(currency, refundAmount)}`,
-            guestName: booking.guestName,
-            guestUsername: user.username,
-            refundAmount,
-            refundStatus,
-            actorName: user.name || user.username,
-            actorUsername: user.username,
-            actorRole: "Hotel Guest",
-            createdAt: nowIso
-          });
-        } catch (auditErr) {
-          console.error("Guest cancellation audit log failed:", auditErr);
-        }
-
-        // Cancelled bookings are ignored by date-based availability checks.
-        // Free the room only if no other active stay holds it.
-        if (booking.roomId && !bookings.some((x) => x.id !== booking.id && x.roomId === booking.roomId && ["reserved", "checked_in"].includes(x.status))) {
-          if (rooms.find((r) => r.id === booking.roomId)?.status === "reserved") await updateRecord("rooms", booking.roomId, { status: "available", rush: false });
-        }
-        renderGuestPortal(container, state, helpers);
-
-        alert(
-          refundAmount > 0
-            ? `Reservation cancelled. ${fmtMoney(currency, refundAmount)} is marked as refund due. The hotel must process the refund.`
-            : "Reservation cancelled. The deposit is forfeited under the 48-hour refund policy."
-        );
-      } catch (err) {
-        console.error("Guest cancellation error:", err);
-        alert(err?.message || "Unable to cancel this reservation. Please try again.");
-        btn.disabled = false;
-        btn.textContent = "Cancel Reservation";
-      }
+      btn.textContent = "Cancellation requested";
+      return;
+    }
+    btn.onclick = async () => {
+      if (!booking || String(booking.status).toLowerCase() !== "reserved") return alert("This reservation cannot be cancelled online.");
+      const owns = booking.guestUsername === user.username || (!booking.guestUsername && String(booking.guestName || "").trim().toLowerCase() === String(user.name || "").trim().toLowerCase());
+      if (!owns) return alert("You can only cancel your own reservation.");
+      if (!confirm(`Ask the hotel to cancel Room ${booking.roomNumber} (${booking.checkIn} → ${booking.checkOut})? Your booking stays active until staff approve it. Requests made 48 hours or more before check-in get a full refund.`)) return;
+      const patch = { cancelRequestedAt: new Date().toISOString(), cancelRequestedBy: user.username };
+      await updateRecord("bookings", booking.id, patch);
+      Object.assign(booking, patch);
+      await createRecord("audit_logs", { action: "Cancellation Requested", target: `Room ${booking.roomNumber} (${booking.guestName})`, details: `${booking.checkIn} → ${booking.checkOut}`, actorName: user.name || user.username, actorRole: "Hotel Guest", createdAt: patch.cancelRequestedAt });
+      renderGuestPortal(container, state, helpers);
+      alert("Request sent. The hotel will review it.");
     };
   });
 }

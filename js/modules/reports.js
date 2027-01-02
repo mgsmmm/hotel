@@ -189,21 +189,34 @@ function getFilterTitleLabel(filterVal) {
 }
 
 let period = 30;
+function refundEntries(state) {
+  const cancelled = (state.bookings || []).filter((b) => b.status === "cancelled" && Number(b.refundAmount) > 0);
+  const key = (x) => `${x.guestName}|${x.roomNumber}|${x.checkIn}`;
+  const seen = new Set(cancelled.map(key));
+  const older = (state.auditLogs || []).filter((l) => /^(Guest )?Cancelled Reservation$/i.test(l.action) && Number(l.refundAmount) > 0 && !seen.has(key(l)));
+  return [...cancelled, ...older].map((x) => {
+    const at = x.cancelledAt || x.createdAt;
+    return { id: `refund-${x.id}`, isRefund: true, receiptNo: "REFUND", bookingId: x.id, guestName: x.guestName, roomNumber: x.roomNumber, totalPaid: -Number(x.refundAmount), method: "Refund", processedRole: "Front Desk", processedBy: "Refund", paidAt: at, createdAt: at };
+  });
+}
+
 export function renderReports(...args) {
-  renderReportsBase(...args);
-  const [container, state] = args;
+  const [container, original, ...rest] = args;
+  const state = { ...original, payments: (original.payments || []).filter((p) => !p.isRefund) };
+  const refundRows = refundEntries(state);
+  renderReportsBase(container, { ...state, payments: [...state.payments, ...refundRows] }, ...rest);
   if (state.user?.role !== "admin") return;
   const since = Date.now() - period * 86400000;
   const recent = (d) => new Date(d || 0).getTime() >= since;
   const pays = (state.payments || []).filter((p) => recent(p.paidAt || p.createdAt));
   const cancels = (state.auditLogs || []).filter((l) => /^(Guest )?Cancelled Reservation$/i.test(l.action));
-  const refunds = cancels.filter((l) => recent(l.createdAt)).reduce((s, l) => s + Number(l.refundAmount || 0), 0);
+  const refunds = refundRows.filter((p) => recent(p.paidAt)).reduce((s, p) => s - p.totalPaid, 0);
   const gross = pays.reduce((s, p) => s + getPaymentAmount(p, state.bookings, state.folioItems), 0);
   const rebooked = new Set(pays.filter((p) => cancels.some((c) => c.guestName === p.guestName && c.createdAt < (p.paidAt || p.createdAt))).map((p) => p.bookingId)).size;
   const money = (n) => `${state.settings?.[0]?.currency || "₱"}${n.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
   const buttons = [[7, "Week"], [30, "Month"], [365, "Year"]].map(([d, t]) => `<button type="button" data-period="${d}" class="px-3 py-1 rounded-lg border text-xs ${d === period ? "bg-sky-600 text-white" : ""}">${t}</button>`).join(" ");
   container.insertAdjacentHTML("afterbegin", `<div class="mb-4 p-4 rounded-xl border border-slate-700">${buttons}<p class="mt-2 text-sm">Last ${period} days: net ${money(gross - refunds)} · refunds ${money(refunds)} · rebookings ${rebooked}</p></div>`);
-  container.querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { period = Number(b.dataset.period); renderReports(...args); }));
+  container.querySelectorAll("[data-period]").forEach((b) => (b.onclick = () => { period = Number(b.dataset.period); renderReports(container, original, ...rest); }));
 }
 function renderReportsBase(container, state, helpers) {
   const { rooms, bookings, payments, settings } = state;
