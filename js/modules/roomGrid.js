@@ -147,14 +147,16 @@ export function renderRoomGrid(container, state, helpers) {
     const checkedInBooking = bookings.find(
       (b) => b.roomId === room.id && b.status === "checked_in"
     );
-    const reservedBooking = bookings.find(
-      (b) => b.roomId === room.id && b.status === "reserved"
-    );
+    // The soonest booking that has not ended. Later bookings do not block today.
+    const todayStr = new Date().toLocaleDateString("en-CA");
+    const reservedBooking = bookings
+      .filter((b) => b.roomId === room.id && b.status === "reserved" && b.checkOut > todayStr)
+      .sort((a, b) => a.checkIn.localeCompare(b.checkIn))[0];
 
-    let effectiveStatus = room.status || "available";
+    let effectiveStatus = room.status === "reserved" ? "available" : room.status || "available";
     if (checkedInBooking) {
       effectiveStatus = "occupied";
-    } else if (reservedBooking && effectiveStatus === "available") {
+    } else if (reservedBooking && reservedBooking.checkIn <= todayStr && effectiveStatus === "available") {
       effectiveStatus = "reserved";
     }
 
@@ -229,7 +231,7 @@ export function renderRoomGrid(container, state, helpers) {
           <p class="text-xl font-bold text-emerald-500 mt-0.5">${counts.available}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-xl p-3">
-          <p class="text-xs text-slate-400">Reserved (Upcoming)</p>
+          <p class="text-xs text-slate-400">Arriving Today</p>
           <p class="text-xl font-bold text-amber-500 mt-0.5">${counts.reserved}</p>
         </div>
         <div class="bg-panel border border-slate-800 rounded-xl p-3">
@@ -332,6 +334,8 @@ export function renderRoomGrid(container, state, helpers) {
                                 b && b.status === "checked_in"
                                   ? `<p class="text-slate-200 font-medium truncate">Guest: ${escapeAttr(b.guestName)}</p>
                                      <p class="text-[11px] text-slate-400 mt-0.5">Checked In • Out: ${b.checkOut}</p>`
+                                  : b && b.status === "reserved" && room.effectiveStatus === "available"
+                                  ? `<p class="text-[11px] text-slate-500">Available until ${b.checkIn}</p><p class="text-[11px] text-amber-600">Next booking: ${escapeAttr(b.guestName)}</p>`
                                   : b && b.status === "reserved"
                                   ? `<p class="text-amber-300 font-medium truncate">Reserved: ${escapeAttr(b.guestName)}</p>
                                      <p class="text-[11px] text-slate-400 mt-0.5">Arrival: ${b.checkIn} → ${b.checkOut}</p>`
@@ -347,7 +351,7 @@ export function renderRoomGrid(container, state, helpers) {
                                 : ""
                             }
                             ${
-                              canCheckInOut && room.effectiveStatus === "reserved"
+                              canCheckInOut && b?.status === "reserved"
                                 ? `<button data-goto-res="1" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-medium text-[11px] cursor-pointer">View Booking</button>`
                                 : ""
                             }
@@ -441,7 +445,7 @@ export function renderRoomGrid(container, state, helpers) {
             </div>
             <div>
               <label class="block text-xs text-slate-400 mb-1">Check-Out</label>
-              <input id="wi-out" type="date" value="${tomorrow}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
+              <input id="wi-out" type="date" value="${tomorrow}" min="${tomorrow}" max="${bookings.filter((x) => x.roomId === room.id && x.status === "reserved" && x.checkOut > today).map((x) => x.checkIn).sort()[0] || ""}" required class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm text-white" />
             </div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
@@ -528,7 +532,7 @@ export function renderRoomGrid(container, state, helpers) {
       const room = rooms.find((r) => r.id === btn.dataset.maint);
       if (!room) return;
       const active = enrichedRooms.find((r) => r.id === room.id);
-      if (active?.effectiveStatus === "occupied" || active?.effectiveStatus === "reserved") {
+      if (active?.effectiveStatus === "occupied" || active?.activeBooking) {
         alert(`Room ${room.roomNumber} is currently ${active.effectiveStatus} and cannot be set to maintenance.`);
         return;
       }
