@@ -642,7 +642,7 @@ export function renderAdminSettings(container, appState, helpers) {
           <div class="mb-4">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Create Staff Account</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Add staff or administrator logins. Default password format: <span class="font-mono font-semibold">&lt;role&gt;${currentYear}</span>
+              Add staff or administrator logins. Give them the temporary password privately.
             </p>
           </div>
 
@@ -682,8 +682,7 @@ export function renderAdminSettings(container, appState, helpers) {
 
             <div>
               <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                Initial Password <span class="text-slate-400">(leave blank for default <span id="default-pass-preview" class="font-mono">front_desk${currentYear}</span>)</span>
-              </label>
+                Temporary password <span class="text-slate-400">(at least 8 characters)</span></label>
               <input id="new-staff-password" type="text" placeholder="8+ characters"
                 class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
             </div>

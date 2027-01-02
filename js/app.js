@@ -789,6 +789,7 @@ async function bootstrap() {
   const badge = document.getElementById("db-mode-badge");
   if (badge) {
     badge.textContent = isFirebaseConfigured ? "Firebase Live" : "Local Storage";
+    badge.hidden = isFirebaseConfigured; // only warn when data stays on this device
   }
 
   const collections = [
