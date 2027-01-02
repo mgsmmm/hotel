@@ -357,6 +357,11 @@ function renderReservationsBase(container, state, helpers) {
       rooms.find((r) => r.id === document.getElementById("res-room").value);
     if (!room) return;
 
+    if (checkIn < getLocalDateStr(0) || checkOut <= checkIn) {
+      alert("Check-in cannot be in the past, and check-out must be after check-in.");
+      return;
+    }
+
     if (!isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
       alert(`Room ${room.roomNumber} is not available for ${checkIn} → ${checkOut}.`);
       refreshAvailableRoomsForDates();
@@ -399,7 +404,7 @@ function renderReservationsBase(container, state, helpers) {
     refreshAvailableRoomsForDates();
 
     if (checkIn <= today && room.status === "available") {
-      await updateRecord("rooms", room.id, { status: "reserved" });
+      if ((room.status || "available") === "available") await updateRecord("rooms", room.id, { status: "reserved" });
     }
   };
 
@@ -586,6 +591,10 @@ function renderReservationsBase(container, state, helpers) {
         e.preventDefault();
         const newCheckIn = adjIn.value;
         const newCheckOut = adjOut.value;
+        if (newCheckOut <= newCheckIn || (newCheckIn !== b.checkIn && newCheckIn < getLocalDateStr(0))) {
+          alert("Check-in cannot be in the past, and check-out must be after check-in.");
+          return;
+        }
         const chosenRoom = rooms.find((r) => r.id === adjRoom.value);
         if (!chosenRoom) return;
 
@@ -628,12 +637,12 @@ function renderReservationsBase(container, state, helpers) {
         });
 
         if (oldRoom && oldRoom.id !== chosenRoom.id) {
-          await updateRecord("rooms", oldRoom.id, { status: "available", rush: false });
+          if (oldRoom.status === "reserved") await updateRecord("rooms", oldRoom.id, { status: "available", rush: false });
           if (newCheckIn <= today && chosenRoom.status === "available") {
-            await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
+            if ((chosenRoom.status || "available") === "available") await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
           }
         } else if (chosenRoom.status === "available" && newCheckIn <= today) {
-          await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
+          if ((chosenRoom.status || "available") === "available") await updateRecord("rooms", chosenRoom.id, { status: "reserved" });
         }
 
         await createRecord("audit_logs", {
@@ -655,6 +664,15 @@ function renderReservationsBase(container, state, helpers) {
     btn.onclick = () => {
       const b = bookings.find((x) => x.id === btn.dataset.checkinB);
       if (!b) return;
+      const target = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
+      if (["dirty", "maintenance", "out_of_service"].includes(target?.status)) {
+        alert(`Room ${b.roomNumber} is ${target.status}. Housekeeping must mark it clean first.`);
+        return;
+      }
+      if (bookings.some((x) => x.id !== b.id && x.roomId === b.roomId && x.status === "checked_in")) {
+        alert(`Room ${b.roomNumber} still has a checked-in guest. Check them out first.`);
+        return;
+      }
       const now = getLocalDateStr(0);
       if (now < b.checkIn || now >= b.checkOut) {
         alert(`Check-in not allowed today. This booking is for ${b.checkIn} to ${b.checkOut}.`);
@@ -877,7 +895,7 @@ function renderReservationsBase(container, state, helpers) {
       if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
       await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
       await updateRecord("bookings", b.id, { status: "cancelled", cancelledAt: new Date().toISOString(), cancelledByRole: "staff", refundAmount: refund, refundStatus: refund > 0 ? "due" : paid > 0 ? "forfeited" : "not_applicable" });
-      if (b.roomId) await updateRecord("rooms", b.roomId, { status: "available", rush: false });
+      if (rooms.find((r) => r.id === b.roomId)?.status === "reserved") await updateRecord("rooms", b.roomId, { status: "available", rush: false });
     };
   });
 }

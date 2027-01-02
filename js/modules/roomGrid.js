@@ -456,6 +456,14 @@ export function renderRoomGrid(container, state, helpers) {
         e.preventDefault();
         const checkIn = document.getElementById("wi-in").value;
         const checkOut = document.getElementById("wi-out").value;
+        if (checkOut <= checkIn) {
+          alert("Check-out must be after check-in.");
+          return;
+        }
+        if (["dirty", "maintenance", "out_of_service"].includes(room.status)) {
+          alert(`Room ${room.roomNumber} is ${room.status}. Housekeeping must mark it clean first.`);
+          return;
+        }
         if (checkIn !== today || !isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
           alert(checkIn !== today ? "Walk-in check-in must be dated today." : "This room is booked by someone else for those dates.");
           return;

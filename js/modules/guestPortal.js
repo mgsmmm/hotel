@@ -268,6 +268,9 @@ export function isRoomAvailableForDates(room, bookings, checkIn, checkOut) {
       (room.roomNumber && String(b.roomNumber).trim() === String(room.roomNumber).trim());
     if (!matchesRoom) return false;
 
+    const today = getLocalDateStr(0);
+    if (status === "checked_in" && b.checkOut < today && checkIn <= today) return true;
+
     const bStart = parseDateMs(b.checkIn);
     const bEnd = parseDateMs(b.checkOut);
 
@@ -1264,7 +1267,7 @@ function renderGuestPortalBase(container, state, helpers) {
           });
 
           if (checkIn <= today && room.status === "available") {
-            await updateRecord("rooms", room.id, { status: "reserved" });
+            if ((room.status || "available") === "available") await updateRecord("rooms", room.id, { status: "reserved" });
           }
           }
 
@@ -1375,7 +1378,7 @@ function renderGuestPortalBase(container, state, helpers) {
         // Cancelled bookings are ignored by date-based availability checks.
         // Free the room only if no other active stay holds it.
         if (booking.roomId && !bookings.some((x) => x.id !== booking.id && x.roomId === booking.roomId && ["reserved", "checked_in"].includes(x.status))) {
-          await updateRecord("rooms", booking.roomId, { status: "available", rush: false });
+          if (rooms.find((r) => r.id === booking.roomId)?.status === "reserved") await updateRecord("rooms", booking.roomId, { status: "available", rush: false });
         }
         renderGuestPortal(container, state, helpers);
 

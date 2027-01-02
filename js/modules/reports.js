@@ -124,6 +124,10 @@ function getPaymentSourceInfo(p, bookings = []) {
 }
 
 function getPaymentAmount(p, bookings = [], folioItems = [], taxRate = 12) {
+  if (p.totalPaid !== undefined && p.totalPaid !== null && p.totalPaid !== "" && Number.isFinite(Number(p.totalPaid))) {
+    return Number(p.totalPaid);
+  }
+
   const directCandidates = [
     p.totalPaid,
     p.amountPaid,
