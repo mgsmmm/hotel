@@ -41,7 +41,7 @@ export function renderReservations(container, state, helpers) {
     .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber));
 
   const activeBookings = bookings
-    .filter((b) => b.status !== "checked_out")
+    .filter((b) => !["checked_out", "cancelled"].includes(b.status))
     .filter((b) => resStatusFilter === "ALL" || String(b.status || "").toLowerCase() === resStatusFilter);
 
   container.innerHTML = `
@@ -126,7 +126,7 @@ export function renderReservations(container, state, helpers) {
           <div class="flex items-center gap-2">
             <label for="res-status-filter" class="text-xs text-slate-400">Status:</label>
             <select id="res-status-filter" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-slate-700 text-xs font-semibold text-white cursor-pointer">
-              <option value="ALL" ${resStatusFilter === "ALL" ? "selected" : ""}>All Active (${bookings.filter((b) => b.status !== "checked_out").length})</option>
+              <option value="ALL" ${resStatusFilter === "ALL" ? "selected" : ""}>All Active (${bookings.filter((b) => !["checked_out", "cancelled"].includes(b.status)).length})</option>
               <option value="reserved" ${resStatusFilter === "reserved" ? "selected" : ""}>Reserved (${bookings.filter((b) => b.status === "reserved").length})</option>
               <option value="checked_in" ${resStatusFilter === "checked_in" ? "selected" : ""}>Checked In (${bookings.filter((b) => b.status === "checked_in").length})</option>
             </select>
@@ -637,6 +637,11 @@ export function renderReservations(container, state, helpers) {
     btn.onclick = () => {
       const b = bookings.find((x) => x.id === btn.dataset.checkinB);
       if (!b) return;
+      const now = getLocalDateStr(0);
+      if (now < b.checkIn || now >= b.checkOut) {
+        alert(`Check-in not allowed today. This booking is for ${b.checkIn} to ${b.checkOut}.`);
+        return;
+      }
       const room = rooms.find((r) => r.id === b.roomId || r.roomNumber === b.roomNumber);
       const nights = Math.max(1, Number(b.nights || computeStayNights(b.checkIn, b.checkOut)));
       const roomAmount =
@@ -852,7 +857,7 @@ export function renderReservations(container, state, helpers) {
       const early = new Date(`${b.checkIn}T14:00:00`) - Date.now() >= 48 * 3600000;
       const refund = early ? paid : 0;
       if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
-      await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
+      await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
       await deleteRecord("bookings", btn.dataset.cancelB);
       if (b.roomId) await updateRecord("rooms", b.roomId, { status: "available", rush: false });
     };

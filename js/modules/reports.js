@@ -192,7 +192,7 @@ export function renderReports(...args) {
   const since = Date.now() - period * 86400000;
   const recent = (d) => new Date(d || 0).getTime() >= since;
   const pays = (state.payments || []).filter((p) => recent(p.paidAt || p.createdAt));
-  const cancels = (state.auditLogs || []).filter((l) => l.action === "Cancelled Reservation");
+  const cancels = (state.auditLogs || []).filter((l) => /^(Guest )?Cancelled Reservation$/i.test(l.action));
   const refunds = cancels.filter((l) => recent(l.createdAt)).reduce((s, l) => s + Number(l.refundAmount || 0), 0);
   const gross = pays.reduce((s, p) => s + getPaymentAmount(p, state.bookings, state.folioItems), 0);
   const rebooked = new Set(pays.filter((p) => cancels.some((c) => c.guestName === p.guestName && c.createdAt < (p.paidAt || p.createdAt))).map((p) => p.bookingId)).size;

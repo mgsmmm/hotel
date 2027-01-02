@@ -396,7 +396,42 @@ function buildRoomDropdownItemsHtml(tierRooms, selectedRoomId, selectedTier, cur
     .join("");
 }
 
+function addRebookPanel(container, state) {
+  const { user, rooms = [], bookings = [], auditLogs = [] } = state;
+  const cancelled = [...bookings.filter((b) => b.status === "cancelled").map((b) => ({ ...b, createdAt: b.cancelledAt })), ...auditLogs.filter((l) => l.action === "Cancelled Reservation")];
+  const last = cancelled.filter((l) => l.guestUsername === user.username).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  if (!last) return;
+  const future = last.checkIn >= getLocalDateStr(0);
+  const from = future ? last.checkIn : getLocalDateStr(0);
+  const to = future ? last.checkOut : getLocalDateStr(1);
+  const free = rooms.filter((r) => isRoomAvailableForDates(r, bookings, from, to));
+  const old = rooms.find((r) => r.id === last.roomId);
+  const same = free.find((r) => r.id === last.roomId);
+  const picks = same ? [same] : free.sort((a, b) => Math.abs(a.rate - (old?.rate || 0)) - Math.abs(b.rate - (old?.rate || 0))).slice(0, 3);
+  const note = same ? `Room ${last.roomNumber} is free for ${from} to ${to}.` : picks.length ? `Room ${last.roomNumber} is taken for ${from} to ${to}. Similar rooms:` : `No rooms are free for ${from} to ${to}.`;
+  container.insertAdjacentHTML("afterbegin", `<div class="mb-4 p-4 rounded-xl border border-slate-700 text-sm"><b>Rebook your cancelled stay</b><p class="my-1">${note}</p>${picks.map((r) => `<button type="button" data-rebook="${r.id}" class="mr-2 px-3 py-1 rounded-lg bg-sky-600 text-white text-xs">Room ${r.roomNumber} · ₱${Number(r.rate).toLocaleString()}/night</button>`).join("")}</div>`);
+  container.querySelectorAll("[data-rebook]").forEach((btn) => (btn.onclick = () => {
+    for (const [id, v] of [["gb-in", from], ["gb-out", to]]) {
+      const el = document.getElementById(id);
+      el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    for (const tier of container.querySelectorAll("[data-tier-value]")) {
+      tier.click();
+      const option = container.querySelector(`[data-room-value="${btn.dataset.rebook}"]`);
+      if (option) { option.click(); break; }
+    }
+    document.getElementById("gb-submit-btn").scrollIntoView({ block: "center" });
+  }));
+}
+
 export function renderGuestPortal(container, state, helpers) {
+  renderGuestPortalBase(container, state, helpers);
+  addRebookPanel(container, state);
+}
+
+function renderGuestPortalBase(container, state, helpers) {
   const { user, rooms, bookings, folioItems, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
@@ -1338,7 +1373,10 @@ export function renderGuestPortal(container, state, helpers) {
         }
 
         // Cancelled bookings are ignored by date-based availability checks.
-        // Leave global room status unchanged to protect other active stays.
+        // Free the room only if no other active stay holds it.
+        if (booking.roomId && !bookings.some((x) => x.id !== booking.id && x.roomId === booking.roomId && ["reserved", "checked_in"].includes(x.status))) {
+          await updateRecord("rooms", booking.roomId, { status: "available", rush: false });
+        }
         renderGuestPortal(container, state, helpers);
 
         alert(

@@ -1,4 +1,5 @@
 import { createRecord, updateRecord } from "../services/db.js";
+import { isRoomAvailableForDates } from "./guestPortal.js";
 
 let activeTypeFilter = "ALL";
 let activeStatusFilter = "ALL";
@@ -418,8 +419,8 @@ export function renderRoomGrid(container, state, helpers) {
     btn.onclick = () => {
       const room = rooms.find((r) => r.id === btn.dataset.checkin);
       if (!room) return;
-      const today = new Date().toISOString().split("T")[0];
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+      const today = new Date().toLocaleDateString("en-CA");
+      const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString("en-CA");
 
       helpers.openModal(`
         <h3 class="text-lg font-bold text-white mb-1">Walk-In Check-In — Room ${room.roomNumber}</h3>
@@ -455,6 +456,11 @@ export function renderRoomGrid(container, state, helpers) {
         e.preventDefault();
         const checkIn = document.getElementById("wi-in").value;
         const checkOut = document.getElementById("wi-out").value;
+        if (checkIn !== today || !isRoomAvailableForDates(room, bookings, checkIn, checkOut)) {
+          alert(checkIn !== today ? "Walk-in check-in must be dated today." : "This room is booked by someone else for those dates.");
+          return;
+        }
+
         const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000));
 
         const booking = await createRecord("bookings", {
