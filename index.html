@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-auth="checking">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -27,6 +27,14 @@
       display: none;
     }
   </style>
+  <style>
+    html[data-auth="checking"] #login-view, html[data-auth="checking"] #login-theme-switcher { display: none !important; }
+    html[data-auth="checking"] body::after { content: "Loading…"; position: fixed; inset: 0; display: grid; place-items: center; opacity: .6; }
+  </style>
+  <script>
+    // Never leave a blank screen if the sign-in check cannot load.
+    setTimeout(() => document.documentElement.removeAttribute("data-auth"), 10000);
+  </script>
 </head>
 <body class="bg-obsidian text-stone-900 dark:text-stone-100 min-h-screen font-sans antialiased transition-colors duration-200">
 

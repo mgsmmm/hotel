@@ -448,10 +448,13 @@ function findProfile(fbUser) {
   return appState.staffUsers.find((u) => u.authUid === fbUser.uid);
 }
 
+const authChecked = () => document.documentElement.removeAttribute("data-auth");
+
 async function onLoginChange(fbUser) {
   if (registering) return;
   if (!fbUser) {
     if (appState.user) window.doLogout();
+    authChecked();
     return;
   }
   let profile;
@@ -459,11 +462,13 @@ async function onLoginChange(fbUser) {
   if (!profile || profile.active === false) {
     await account.logOut();
     showLoginError(profile ? "This account is disabled." : "No hotel profile was found for this account.");
+    authChecked();
     return;
   }
   const passEl = document.getElementById("login-password");
   if (passEl) passEl.value = "";
   enterAppShell(profile);
+  authChecked();
   if (profile.role === "admin") {
     for (const u of appState.staffUsers.filter((x) => x.password)) updateRecord("staff_users", u.id, { password: "" });
   }
