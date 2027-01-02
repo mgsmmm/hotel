@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import "./db.js";
 
-export const ADMIN_EMAIL = "hotel_admin@gmail.com";
+export const ADMIN_EMAIL = "markharbor97@gmail.com";
 const auth = () => getAuth(getApp());
 
 export const watchLogin = (callback) => onAuthStateChanged(auth(), callback);
