@@ -464,6 +464,9 @@ async function onLoginChange(fbUser) {
   const passEl = document.getElementById("login-password");
   if (passEl) passEl.value = "";
   enterAppShell(profile);
+  if (profile.role === "admin") {
+    for (const u of appState.staffUsers.filter((x) => x.password)) updateRecord("staff_users", u.id, { password: "" });
+  }
 }
 
 window.doSignup = async function () {
@@ -583,7 +586,12 @@ window.doSignup = async function () {
     registering = true;
     let created;
     try {
+      if (email.toLowerCase() === account.ADMIN_EMAIL) throw new Error("This email is reserved.");
       const fbUser = await account.register(email, password);
+      if (appState.staffUsers.some((u) => u.authUid === fbUser.uid)) {
+        await account.logOut();
+        throw new Error("That account already exists. Please sign in.");
+      }
       created = await createRecord("staff_users", { authUid: fbUser.uid, name, phone: parsedPhone.intl13, email, username, role: "guest", active: true, createdAt: new Date().toISOString() });
       await account.logOut();
     } finally {

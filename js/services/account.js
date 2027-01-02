@@ -11,7 +11,20 @@ const auth = () => getAuth(getApp());
 
 export const watchLogin = (callback) => onAuthStateChanged(auth(), callback);
 export const signIn = (email, password) => signInWithEmailAndPassword(auth(), email, password);
-export const register = async (email, password) => (await createUserWithEmailAndPassword(auth(), email, password)).user;
+export const register = (email, password) => createOrReuse(auth(), email, password);
+// If the login already exists, the right password lets us finish creating its profile.
+async function createOrReuse(target, email, password) {
+  try {
+    return (await createUserWithEmailAndPassword(target, email, password)).user;
+  } catch (err) {
+    if (err?.code !== "auth/email-already-in-use") throw err;
+    try {
+      return (await signInWithEmailAndPassword(target, email, password)).user;
+    } catch {
+      throw new Error("This email already has a login. Use its password, or reset it with Forgot password.");
+    }
+  }
+}
 export const logOut = () => signOut(auth());
 export const sendReset = (email) => sendPasswordResetEmail(auth(), email);
 
@@ -31,7 +44,7 @@ export const changePassword = (next) => updatePassword(auth().currentUser, next)
 let second;
 export async function createStaffLogin(email, password) {
   second ||= getAuth(initializeApp(getApp().options, "staff-creator"));
-  const { user } = await createUserWithEmailAndPassword(second, email, password);
+  const user = await createOrReuse(second, email, password);
   await signOut(second);
   return user.uid;
 }

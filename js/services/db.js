@@ -298,7 +298,7 @@ export async function ensureSeedData() {
       if (usersSnap.empty) {
         for (const u of DEFAULT_STAFF_USERS) {
           const hashed = await hashPassword(u.password);
-          await setDoc(doc(db, "staff_users", u.id), { ...u, password: hashed });
+          await setDoc(doc(db, "staff_users", u.id), { ...u, password: "" });
         }
       } else {
         for (const d of usersSnap.docs) {

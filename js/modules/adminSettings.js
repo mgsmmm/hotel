@@ -181,7 +181,7 @@ function getNextRoomForTier(tierName, rooms = []) {
 function openDeleteUsersSecurityGate(container, appState, helpers) {
   const currentUser = appState.user || {};
   const currentUsername = String(currentUser.username || "").trim().toLowerCase();
-  const isRootAdmin = currentUsername === "mark123admin";
+  const isRootAdmin = true; // password check only until real 2FA exists
   const currentYear = new Date().getFullYear();
 
   const allRecords = Array.isArray(appState.staffUsers) ? appState.staffUsers : [];
@@ -216,7 +216,7 @@ function openDeleteUsersSecurityGate(container, appState, helpers) {
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
               <h3 class="text-base font-bold text-white">User Accounts Directory (${accounts.length})</h3>
-              <p class="text-xs text-slate-400">Delete staff or guest user accounts permanently</p>
+              <p class="text-xs text-slate-400">Turn staff or guest access off or on</p>
             </div>
             <button type="button" id="close-del-users-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
           </div>
@@ -262,7 +262,7 @@ function openDeleteUsersSecurityGate(container, appState, helpers) {
                                         data-delete-acc-username="${escapeAttr(uname)}"
                                         data-delete-acc-role="${escapeAttr(roleLabel)}"
                                         class="px-3 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition cursor-pointer">
-                                        Delete
+                                        ${acc.active === false ? "Enable" : "Disable"}
                                       </button>`
                                 }
                               </td>
@@ -301,33 +301,35 @@ function openDeleteUsersSecurityGate(container, appState, helpers) {
 
           if (
             !confirm(
-              `Permanently delete account "${targetUsername}" (${targetRole})? This cannot be undone.`
+              `Turn account "${targetUsername}" (${targetRole}) off or on?`
             )
           ) {
             return;
           }
 
           delBtn.disabled = true;
-          delBtn.textContent = "Deleting...";
+          delBtn.textContent = "Saving...";
 
           try {
-            await deleteRecord("staff_users", targetId);
+            const target = appState.staffUsers.find((u) => u.id === targetId);
+            const active = target?.active === false;
+            await updateRecord("staff_users", targetId, { active });
+            if (target) target.active = active;
 
             if (Array.isArray(appState.staffUsers)) {
-              appState.staffUsers = appState.staffUsers.filter((u) => u.id !== targetId);
-            }
+                          }
 
             await helpers.logActivity?.(
-              "Deleted User Account",
+              "Changed access for User Account",
               targetUsername,
-              `Deleted ${targetRole} account (@${targetUsername})`
+              `Changed access for ${targetRole} account (@${targetUsername})`
             );
 
             renderModalBody();
           } catch (err) {
             console.error("Failed to delete account:", err);
             delBtn.disabled = false;
-            delBtn.textContent = "Delete";
+            delBtn.textContent = "Disable";
             alert("Failed to delete account: " + (err?.message || err));
           }
         };
@@ -799,7 +801,7 @@ export function renderAdminSettings(container, appState, helpers) {
           <div class="shrink-0">
             <button type="button" id="btn-delete-users-account"
               class="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-semibold transition cursor-pointer">
-              Delete Users Account
+              Disable / Enable Accounts
             </button>
           </div>
         </div>
@@ -1506,7 +1508,7 @@ export function renderAdminSettings(container, appState, helpers) {
         (u) => String(u.username || "").trim().toLowerCase() === username
       );
       if (duplicate) {
-        alert("That username already exists.");
+        alert("That username already exists. If it is disabled, enable it instead.");
         return;
       }
 
