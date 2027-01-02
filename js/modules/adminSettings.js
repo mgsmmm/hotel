@@ -589,6 +589,32 @@ function openDeleteUsersSecurityGate(container, appState, helpers) {
 }
 
 export function renderAdminSettings(container, appState, helpers) {
+  renderAdminSettingsBase(container, appState, helpers);
+  container.insertAdjacentHTML("afterbegin", `<button type="button" data-change-pass class="mb-3 px-3 py-2 rounded-lg bg-sky-600 text-white text-xs">Change my password</button>`);
+  container.querySelector("[data-change-pass]").onclick = () => {
+    const d = document.createElement("dialog");
+    d.style.cssText = "padding:1.5rem;border-radius:12px;color:#111;background:#fff";
+    d.innerHTML = `<form><p><b>Change my password</b></p><input type="password" name="p1" placeholder="New password (8+ characters)" minlength="8" required style="display:block;margin:8px 0;border:1px solid #999;padding:6px"><input type="password" name="p2" placeholder="Type it again" required style="display:block;margin:8px 0;border:1px solid #999;padding:6px"><button>Save</button> <button type="button" data-close>Cancel</button></form>`;
+    document.body.appendChild(d);
+    d.onclose = () => d.remove();
+    d.querySelector("[data-close]").onclick = () => d.close();
+    d.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const { p1, p2 } = e.target.elements;
+      if (p1.value.trim() !== p2.value.trim() || p1.value.trim().length < 8) return alert("Passwords must match and be at least 8 characters.");
+      const me = (appState.staffUsers || []).find((u) => u.username === appState.user?.username);
+      if (!me) return alert("Your account record was not found.");
+      const password = await hashPassword(p1.value.trim());
+      await updateRecord("staff_users", me.id, { password });
+      me.password = password;
+      d.close();
+      alert("Password changed.");
+    };
+    d.showModal();
+  };
+}
+
+function renderAdminSettingsBase(container, appState, helpers) {
   const settings = (appState.settings && appState.settings[0]) || {
     id: "general",
     hotelName: "Hotel MS",

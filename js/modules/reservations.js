@@ -28,7 +28,25 @@ function isRoomAvailableExcludingBooking(room, bookings, checkIn, checkOut, excl
 
 let resStatusFilter = "ALL"; // "ALL" | "reserved" | "checked_in"
 
-export function renderReservations(container, state, helpers) {
+export function renderReservations(...args) {
+  renderReservationsBase(...args);
+  const [container, state] = args;
+  const due = (state.bookings || []).filter((b) => b.status === "cancelled" && Number(b.refundAmount) > 0 && b.refundStatus !== "paid");
+  if (!due.length) return;
+  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  container.insertAdjacentHTML("afterbegin", `<div class="mb-4 p-4 rounded-xl border border-amber-500/40 text-sm"><b>Refunds to pay</b>${due.map((b) => `<p class="mt-2">Room ${esc(b.roomNumber)} · ${esc(b.guestName)} · ₱${Number(b.refundAmount).toFixed(2)} <button type="button" data-refunded="${esc(b.id)}" class="ml-2 px-2 py-1 rounded bg-emerald-600 text-white text-xs">Mark as paid</button></p>`).join("")}</div>`);
+  container.querySelectorAll("[data-refunded]").forEach((btn) => (btn.onclick = async () => {
+    const b = due.find((x) => x.id === btn.dataset.refunded);
+    if (!confirm(`Confirm that ₱${Number(b.refundAmount).toFixed(2)} was given to ${b.guestName}?`)) return;
+    const patch = { refundStatus: "paid", refundPaidAt: new Date().toISOString() };
+    await updateRecord("bookings", b.id, patch);
+    Object.assign(b, patch);
+    await createRecord("audit_logs", { action: "Refund Paid", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund paid: ${Number(b.refundAmount).toFixed(2)}`, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: patch.refundPaidAt });
+    renderReservations(...args);
+  }));
+}
+
+function renderReservationsBase(container, state, helpers) {
   const { user, rooms, bookings, settings } = state;
   const currency = settings[0]?.currency || "₱";
   const taxRate = Number(settings[0]?.taxRate ?? 12);
@@ -858,7 +876,7 @@ export function renderReservations(container, state, helpers) {
       const refund = early ? paid : 0;
       if (!confirm(`Cancel this reservation? Refund due: ${refund.toFixed(2)} (paid ${paid.toFixed(2)}).`)) return;
       await createRecord("audit_logs", { action: "Cancelled Reservation", target: `Room ${b.roomNumber} (${b.guestName})`, details: `Refund due: ${refund.toFixed(2)}`, guestName: b.guestName, guestUsername: b.guestUsername || "", roomId: b.roomId || "", roomNumber: b.roomNumber, checkIn: b.checkIn, checkOut: b.checkOut, refundAmount: refund, actorName: state.user?.name || "Staff", actorRole: "Front Desk", createdAt: new Date().toISOString() });
-      await deleteRecord("bookings", btn.dataset.cancelB);
+      await updateRecord("bookings", b.id, { status: "cancelled", cancelledAt: new Date().toISOString(), cancelledByRole: "staff", refundAmount: refund, refundStatus: refund > 0 ? "due" : paid > 0 ? "forfeited" : "not_applicable" });
       if (b.roomId) await updateRecord("rooms", b.roomId, { status: "available", rush: false });
     };
   });

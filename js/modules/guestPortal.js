@@ -672,7 +672,7 @@ function renderGuestPortalBase(container, state, helpers) {
                                   ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
                                   : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                               }">
-                                ${isCancelled ? (Number(b.refundAmount || 0) > 0 ? "Refund Due" : paidAmount > 0 ? "Deposit Forfeited" : "Cancelled") : balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "30% Deposit Paid" : "Payment Upon Check-In"}
+                                ${isCancelled ? (Number(b.refundAmount || 0) > 0 ? (b.refundStatus === "paid" ? "Refunded" : "Refund Due") : paidAmount > 0 ? "Deposit Forfeited" : "Cancelled") : balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "30% Deposit Paid" : "Payment Upon Check-In"}
                               </span>
                               ${
                                 isPwdSenior
@@ -696,7 +696,7 @@ function renderGuestPortalBase(container, state, helpers) {
                             <p class="text-[11px] text-emerald-400">Deposit Paid: <strong class="font-mono">-${fmtMoney(currency, paidAmount)}</strong></p>
                             ${
                               isCancelled
-                                ? `<p class="text-sm font-bold ${Number(b.refundAmount || 0) > 0 ? "text-amber-300" : "text-slate-400"} pt-1">${Number(b.refundAmount || 0) > 0 ? "Refund Due" : paidAmount > 0 ? "Deposit Forfeited" : "No Refund"}: ${fmtMoney(currency, Number(b.refundAmount || 0))}</p>`
+                                ? `<p class="text-sm font-bold ${Number(b.refundAmount || 0) > 0 ? "text-amber-300" : "text-slate-400"} pt-1">${Number(b.refundAmount || 0) > 0 ? (b.refundStatus === "paid" ? "Refunded" : "Refund Due") : paidAmount > 0 ? "Deposit Forfeited" : "No Refund"}: ${fmtMoney(currency, Number(b.refundAmount || 0))}</p>`
                                 : `<p class="text-sm font-bold text-amber-300 pt-1">Balance Due: ${fmtMoney(currency, balanceDue)}</p>`
                             }
                           </div>

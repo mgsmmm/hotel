@@ -18,9 +18,7 @@
 * `js/modules/adminSettings.js`
 * `js/modules/request.js`
 
-**Accounts**
 
-* **Admin:** `mark123admin` / `admin2026`
 
 
 
