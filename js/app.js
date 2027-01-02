@@ -1,3 +1,4 @@
+import * as account from "./services/account.js";
 import {
   ensureSeedData,
   subscribeCollection,
@@ -21,12 +22,6 @@ import { renderGuestPortal } from "./modules/guestPortal.js";
 const SESSION_KEY = "hotelos_session_user";
 const ACTIVE_MODULE_KEY = "hotelos_active_module";
 
-const TEXTBEE_CONFIG = {
-  apiKey: "txb_x3quJDVDlTyNwLAcjiPwKsXD59lAUwFk",
-  deviceId: ""
-};
-
-const GMAIL_OTP_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwgmKcZ5kV0rGjIGm5REvR3iMh4j1wqUZ5xTGA_5gf8LdsN4TcYyCH8-kPzjJFMc2jn/exec";
 
 const MODULE_SEARCH_PLACEHOLDERS = {
   roomGrid: "Search rooms, floor, type, or guest...",
@@ -426,46 +421,50 @@ function enterAppShell(user) {
   navigateTo(initialModule);
 }
 
+let registering = false;
+let isSigningUp = false;
+
 window.doLogin = async function () {
+  const typed = (document.getElementById("login-username")?.value || "").trim().toLowerCase();
+  const password = (document.getElementById("login-password")?.value || "").trim();
+  document.getElementById("login-error")?.classList.add("hidden");
+  if (!typed || !password) return showLoginError("Please enter both email and password.");
+  let email = typed;
+  if (!typed.includes("@")) {
+    email = typed === "mark123admin" ? account.ADMIN_EMAIL : appState.staffUsers.find((u) => u.authUid && String(u.username).toLowerCase() === typed)?.email || typed;
+  }
   try {
-    const username = (document.getElementById("login-username")?.value || "").trim().toLowerCase();
-    const password = (document.getElementById("login-password")?.value || "").trim();
-    document.getElementById("login-error")?.classList.add("hidden");
-
-    if (!username || !password) {
-      showLoginError("Please enter both username and password.");
-      return;
-    }
-
-    const hashedInput = await hashPassword(password);
-    const candidateUsers =
-      appState.staffUsers.length > 0 ? appState.staffUsers : DEFAULT_STAFF_USERS;
-
-    const matchedUser = candidateUsers.find((u) => {
-      const uName = String(u?.username || "").trim().toLowerCase();
-      if (uName !== username && String(u?.email || "").trim().toLowerCase() !== username) return false;
-      const stored = String(u.password || "");
-      return stored === hashedInput || stored === password;
-    });
-
-    if (!matchedUser) {
-      showLoginError("Invalid username or password.");
-      return;
-    }
-
-    if (matchedUser.active === false) {
-      showLoginError("This account has been deactivated by an administrator.");
-      return;
-    }
-
-    enterAppShell(matchedUser);
+    await account.signIn(email, password);
   } catch (err) {
-    console.error("Login error:", err);
-    showLoginError("Login error: " + (err?.message || err));
+    showLoginError(err?.code === "auth/too-many-requests" ? "Too many attempts. Try again later." : "Invalid email or password.");
   }
 };
 
-let isSigningUp = false;
+function findProfile(fbUser) {
+  if (String(fbUser.email).toLowerCase() === account.ADMIN_EMAIL) {
+    const admin = appState.staffUsers.find((u) => u.username === "mark123admin");
+    return admin && { ...admin, email: account.ADMIN_EMAIL };
+  }
+  return appState.staffUsers.find((u) => u.authUid === fbUser.uid);
+}
+
+async function onLoginChange(fbUser) {
+  if (registering) return;
+  if (!fbUser) {
+    if (appState.user) window.doLogout();
+    return;
+  }
+  let profile;
+  for (let i = 0; i < 40 && !(profile = findProfile(fbUser)); i++) await new Promise((r) => setTimeout(r, 200));
+  if (!profile || profile.active === false) {
+    await account.logOut();
+    showLoginError(profile ? "This account is disabled." : "No hotel profile was found for this account.");
+    return;
+  }
+  const passEl = document.getElementById("login-password");
+  if (passEl) passEl.value = "";
+  enterAppShell(profile);
+}
 
 window.doSignup = async function () {
   if (isSigningUp) return;
@@ -544,10 +543,8 @@ window.doSignup = async function () {
       return;
     }
 
-    const existingUsers =
-      Array.isArray(appState.staffUsers) && appState.staffUsers.length > 0
-        ? appState.staffUsers
-        : DEFAULT_STAFF_USERS;
+    // Old accounts without a Firebase login can register again.
+    const existingUsers = appState.staffUsers.filter((u) => u.authUid);
 
     const usernameTaken = existingUsers.some(
       (u) => String(u.username || "").trim().toLowerCase() === username.toLowerCase()
@@ -583,22 +580,16 @@ window.doSignup = async function () {
       return;
     }
 
-    const hashed = await hashPassword(password);
-    const newGuest = {
-      name,
-      phone: parsedPhone.intl13,
-      email,
-      username,
-      password: hashed,
-      role: "guest",
-      active: true,
-      createdAt: new Date().toISOString()
-    };
-
-    const created = await createRecord("staff_users", newGuest);
-    if (created && !appState.staffUsers.some((u) => u.id === created.id || u.username === created.username)) {
-      appState.staffUsers.push(created);
+    registering = true;
+    let created;
+    try {
+      const fbUser = await account.register(email, password);
+      created = await createRecord("staff_users", { authUid: fbUser.uid, name, phone: parsedPhone.intl13, email, username, role: "guest", active: true, createdAt: new Date().toISOString() });
+      await account.logOut();
+    } finally {
+      registering = false;
     }
+    if (created && !appState.staffUsers.some((u) => u.id === created.id)) appState.staffUsers.push(created);
 
     clearSignupFields();
 
@@ -674,8 +665,7 @@ window.openChangePasswordModal = function () {
     const errEl = document.getElementById("cp-error");
     errEl.classList.add("hidden");
 
-    const hashedCur = await hashPassword(cur);
-    if (appState.user.password !== hashedCur && appState.user.password !== cur) {
+    if (!(await account.verifyPassword(cur))) {
       errEl.textContent = "Current password is incorrect.";
       errEl.classList.remove("hidden");
       return;
@@ -697,278 +687,27 @@ window.openChangePasswordModal = function () {
       errEl.classList.remove("hidden");
       return;
     }
-
-    const hashedNext = await hashPassword(next);
-    await updateRecord("staff_users", appState.user.id, { password: hashedNext });
-    appState.user.password = hashedNext;
-    localStorage.setItem(SESSION_KEY, JSON.stringify(appState.user));
-
-    await createRecord("audit_logs", {
-      action: "Changed Own Password",
-      target: appState.user.username,
-      details: `Role: ${ROLE_LABELS[appState.user.role] || appState.user.role}`,
-      actorName: appState.user.name,
-      actorUsername: appState.user.username,
-      actorRole: ROLE_LABELS[appState.user.role] || appState.user.role,
-      createdAt: new Date().toISOString()
-    });
-
-    closeModal();
-    alert("Password updated successfully.");
+    try {
+      await account.changePassword(next);
+      closeModal();
+      alert("Password changed.");
+    } catch (err) {
+      errEl.textContent = "Could not change the password: " + (err?.code || err?.message);
+      errEl.classList.remove("hidden");
+    }
   };
 };
 
-window.openGuestPasswordReset = function () {
-  let activeOtp = "";
-  let verificationChannel = "";
-  let matchedGuest = null;
-
-  openModal(`
-    <div class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">Reset Password</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Receive a live 6-digit PIN via <span class="font-mono">email</span> or signed-up 11-digit <span class="font-mono">09XXXXXXXXX</span> SMS.</p>
-        </div>
-        <button type="button" id="close-gpr-modal" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">✕</button>
-      </div>
-
-      <div id="gpr-step-1" class="space-y-3">
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Registered Gmail or 11-Digit Mobile Number (09XXXXXXXXX)</label>
-          <input id="gpr-contact" type="text" placeholder="you@example.com or 09171234567"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-        </div>
-        <p id="gpr-err-1" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
-        <button type="button" id="gpr-send-btn"
-          class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer">
-          Send 6-Digit PIN
-        </button>
-      </div>
-
-      <form id="gpr-step-2" class="hidden space-y-3">
-        <p id="gpr-sent-info" class="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5"></p>
-
-        <div>
-          <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">6-Digit PIN</label>
-          <input id="gpr-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="000000"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm font-mono tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">New Password</label>
-            <button type="button" id="gpr-toggle-pass"
-              class="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer">
-              Show password
-            </button>
-          </div>
-          <input id="gpr-new-pass" type="password" required minlength="8" placeholder="8+ chars, A-Z, a-z, 0-9, symbol"
-            class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
-          <p id="gpr-pass-confirm" class="hidden mt-1.5 text-[11px] font-medium"></p>
-        </div>
-
-        <p id="gpr-err-2" class="hidden text-xs text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2"></p>
-
-        <button type="submit" id="gpr-save-btn"
-          class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
-          Verify PIN &amp; Reset Password
-        </button>
-      </form>
-    </div>
-  `);
-
-  document.getElementById("close-gpr-modal").onclick = closeModal;
-
-  const newPassInput = document.getElementById("gpr-new-pass");
-  const togglePassBtn = document.getElementById("gpr-toggle-pass");
-  const passConfirmEl = document.getElementById("gpr-pass-confirm");
-
-  togglePassBtn.onclick = () => {
-    const showing = newPassInput.type === "text";
-    newPassInput.type = showing ? "password" : "text";
-    togglePassBtn.textContent = showing ? "Show password" : "Hide password";
-  };
-
-  newPassInput.oninput = () => {
-    const val = newPassInput.value;
-    if (!val) {
-      passConfirmEl.classList.add("hidden");
-      return;
-    }
-    const status = evaluateGuestPassword(val);
-    passConfirmEl.classList.remove("hidden");
-    if (status.valid) {
-      passConfirmEl.textContent = "✓ Strong password (8+ chars, uppercase, lowercase, number, special char).";
-      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400";
-    } else {
-      passConfirmEl.textContent = `Missing: ${status.missing.join(", ")}.`;
-      passConfirmEl.className = "mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400";
-    }
-  };
-
-  document.getElementById("gpr-send-btn").onclick = async () => {
-    const sendBtn = document.getElementById("gpr-send-btn");
-    const rawInput = document.getElementById("gpr-contact").value.trim();
-    const err1 = document.getElementById("gpr-err-1");
-    err1.classList.add("hidden");
-
-    const isGmail = isValidGmail(rawInput);
-    const parsed11 = !isGmail ? parseStrict11DigitPhPhone(rawInput) : null;
-
-    if (!isGmail && !parsed11) {
-      err1.textContent = "Enter a valid email address or a valid 11-digit number starting with 09 (09XXXXXXXXX).";
-      err1.classList.remove("hidden");
-      return;
-    }
-
-    const usersPool =
-      Array.isArray(appState.staffUsers) && appState.staffUsers.length > 0
-        ? appState.staffUsers
-        : DEFAULT_STAFF_USERS;
-
-    matchedGuest = usersPool.find((u) => {
-      if (u.role !== "guest") return false;
-      if (isGmail) {
-        return String(u.email || "").trim().toLowerCase() === rawInput.toLowerCase();
-      }
-      const storedParsed = parseStrict11DigitPhPhone(u.phone);
-      return storedParsed && storedParsed.local11 === parsed11.local11;
-    });
-
-    if (!matchedGuest) {
-      err1.textContent = isGmail
-        ? "No signed-up guest account found with that email address."
-        : `The number ${parsed11.local11} is not signed up on any guest account.`;
-      err1.classList.remove("hidden");
-      return;
-    }
-
-    sendBtn.disabled = true;
-    sendBtn.textContent = "Sending PIN...";
-
-    try {
-      const sentInfo = document.getElementById("gpr-sent-info");
-      activeOtp = String(Math.floor(100000 + Math.random() * 900000));
-
-      if (isGmail) {
-        if (
-          !GMAIL_OTP_WEBHOOK_URL ||
-          GMAIL_OTP_WEBHOOK_URL === "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE"
-        ) {
-          throw new Error("Paste your Google Apps Script Web App URL into GMAIL_OTP_WEBHOOK_URL in js/app.js.");
-        }
-
-        verificationChannel = "gmail";
-
-        const res = await fetch(GMAIL_OTP_WEBHOOK_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            to_email: matchedGuest.email,
-            guest_name: matchedGuest.name || matchedGuest.username,
-            otp_code: activeOtp
-          })
-        });
-
-        if (!res.ok) {
-          throw new Error("Failed to send Gmail PIN: " + (await res.text()));
-        }
-
-        const result = await res.json().catch(() => ({}));
-        if (result.ok === false) {
-          throw new Error(result.error || "Failed to send Gmail PIN.");
-        }
-
-        sentInfo.textContent = `Live 6-digit PIN sent to ${matchedGuest.email}. If not shown, check your Spam folder.`;
-      } else {
-        verificationChannel = "sms";
-
-        const smsPayload = {
-          recipients: [parsed11.local11],
-          message: `Hotel MS Password Reset PIN: ${activeOtp}`
-        };
-        if (String(TEXTBEE_CONFIG.deviceId || "").trim()) {
-          smsPayload.deviceId = String(TEXTBEE_CONFIG.deviceId).trim();
-        }
-
-        const smsRes = await fetch(
-          "https://api.textbee.dev/api/v1/gateway/send-sms",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-api-key": TEXTBEE_CONFIG.apiKey
-            },
-            body: JSON.stringify(smsPayload)
-          }
-        );
-
-        if (!smsRes.ok) {
-          const errText = await smsRes.text();
-          throw new Error("Failed to send SMS: " + errText);
-        }
-
-        sentInfo.textContent = `Live 6-digit SMS PIN sent to ${parsed11.local11}. Check your phone messages.`;
-      }
-
-      document.getElementById("gpr-step-1").classList.add("hidden");
-      document.getElementById("gpr-step-2").classList.remove("hidden");
-    } catch (err) {
-      err1.textContent = err?.message || "Failed to send 6-digit PIN.";
-      err1.classList.remove("hidden");
-    } finally {
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Send 6-Digit PIN";
-    }
-  };
-
-  document.getElementById("gpr-step-2").onsubmit = async (e) => {
-    e.preventDefault();
-    const saveBtn = document.getElementById("gpr-save-btn");
-    const enteredOtp = document.getElementById("gpr-otp").value.trim();
-    const newPass = newPassInput.value;
-    const err2 = document.getElementById("gpr-err-2");
-    err2.classList.add("hidden");
-
-    const pwStatus = evaluateGuestPassword(newPass);
-    if (!pwStatus.valid) {
-      err2.textContent = `Password needs at least: ${pwStatus.missing.join(", ")}.`;
-      err2.classList.remove("hidden");
-      return;
-    }
-
-    saveBtn.disabled = true;
-    saveBtn.textContent = "Verifying PIN...";
-
-    try {
-      if (!activeOtp || enteredOtp !== activeOtp) {
-        throw new Error("Invalid 6-digit PIN.");
-      }
-
-      const hashed = await hashPassword(newPass);
-      await updateRecord("staff_users", matchedGuest.id, { password: hashed });
-
-      await createRecord("audit_logs", {
-        action: "Reset Guest Password",
-        target: matchedGuest.username,
-        details: `Verified 6-digit PIN via ${verificationChannel === "sms" ? "SMS" : "Gmail"}`,
-        actorName: matchedGuest.name || matchedGuest.username,
-        actorUsername: matchedGuest.username,
-        actorRole: ROLE_LABELS.guest,
-        createdAt: new Date().toISOString()
-      });
-
-      closeModal();
-      alert(`Password confirmed and updated for "${matchedGuest.username}". You can now sign in with your new password.`);
-    } catch (err) {
-      err2.textContent = err?.message || "Invalid 6-digit PIN.";
-      err2.classList.remove("hidden");
-    } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = "Verify PIN & Reset Password";
-    }
-  };
+window.openGuestPasswordReset = async function () {
+  const typed = document.getElementById("login-username")?.value || "";
+  const email = prompt("Enter your account email to get a password reset link:", typed.includes("@") ? typed : "");
+  if (!email) return;
+  try {
+    await account.sendReset(email.trim());
+  } catch (err) {
+    if (err?.code !== "auth/user-not-found") return alert("Could not send the link. Check the email and try again.");
+  }
+  alert("If that email has an account, a reset link is on its way. Check your spam folder too.");
 };
 
 window.openPrivacyPolicyModal = function () {
@@ -1014,6 +753,7 @@ window.openPrivacyPolicyModal = function () {
 };
 
 window.doLogout = function () {
+  account.logOut();
   appState.user = null;
   appState.searchQuery = "";
   localStorage.removeItem(SESSION_KEY);
@@ -1035,22 +775,8 @@ async function bootstrap() {
     });
   }
 
-  const savedRaw =
-    localStorage.getItem(SESSION_KEY) ||
-    localStorage.getItem("hotel_session_user");
-  if (savedRaw) {
-    try {
-      const parsed = JSON.parse(savedRaw);
-      if (parsed && parsed.username) {
-        enterAppShell(parsed);
-      }
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
-      localStorage.removeItem("hotel_session_user");
-    }
-  }
-
   await ensureSeedData();
+  account.watchLogin(onLoginChange);
 
   const badge = document.getElementById("db-mode-badge");
   if (badge) {

@@ -1,3 +1,4 @@
+import * as account from "../services/account.js";
 import {
   createRecord,
   updateRecord,
@@ -195,15 +196,7 @@ function openDeleteUsersSecurityGate(container, appState, helpers) {
     const clean = String(plainPassword || "").trim();
     if (!clean) return false;
 
-    const stored = String(fullAdminRecord.password || "").trim();
-    if (!stored) {
-      return clean === `${fullAdminRecord.role || "admin"}${currentYear}`;
-    }
-    if (/^[a-f0-9]{64}$/i.test(stored)) {
-      const hashedInput = await hashPassword(clean);
-      return hashedInput === stored.toLowerCase();
-    }
-    return clean === stored;
+    return account.verifyPassword(clean);
   }
 
   function showAccountsDeletePopup() {
@@ -689,7 +682,7 @@ export function renderAdminSettings(container, appState, helpers) {
               <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                 Initial Password <span class="text-slate-400">(leave blank for default <span id="default-pass-preview" class="font-mono">front_desk${currentYear}</span>)</span>
               </label>
-              <input id="new-staff-password" type="text" placeholder="front_desk${currentYear}"
+              <input id="new-staff-password" type="text" placeholder="8+ characters"
                 class="w-full px-3.5 py-2 rounded-lg bg-obsidian border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" />
             </div>
 
@@ -1517,8 +1510,13 @@ export function renderAdminSettings(container, appState, helpers) {
         return;
       }
 
-      const finalPlainPassword = rawPass || `${role}${currentYear}`;
-      const hashedPassword = await hashPassword(finalPlainPassword);
+      if (rawPass.length < 8) return alert("Enter a temporary password of at least 8 characters.");
+      let authUid;
+      try {
+        authUid = await account.createStaffLogin(email, rawPass);
+      } catch (err) {
+        return alert("Could not create the login: " + (err?.code || err?.message));
+      }
 
       await createRecord("staff_users", {
         name,
@@ -1526,7 +1524,7 @@ export function renderAdminSettings(container, appState, helpers) {
         email,
         phone,
         role,
-        password: hashedPassword,
+        authUid,
         active: true,
         createdAt: new Date().toISOString()
       });
@@ -1541,7 +1539,7 @@ export function renderAdminSettings(container, appState, helpers) {
       if (passPreview) passPreview.textContent = `front_desk${currentYear}`;
       if (passInput) passInput.placeholder = `front_desk${currentYear}`;
 
-      alert(`Staff account "${username}" created.\nGmail: ${email}\nMobile: ${phone}\nPassword: ${finalPlainPassword}`);
+      alert(`Staff account "${username}" created.\nGmail: ${email}\nMobile: ${phone}\nShare the temporary password privately.`);
     });
   }
 
@@ -1586,9 +1584,9 @@ export function renderAdminSettings(container, appState, helpers) {
       const userId = btn.dataset.resetUserId;
       const username = btn.dataset.resetUsername;
       const role = btn.dataset.resetRole;
-      const defaultPassword = `${role}${new Date().getFullYear()}`;
+      const email = (appState.staffUsers || []).find((u) => u.id === userId)?.email;
 
-      if (!confirm(`Reset password for "${username}" to "${defaultPassword}"?`)) {
+      if (!email || !confirm(`Email a password reset link to ${email}?`)) {
         return;
       }
 
@@ -1596,16 +1594,10 @@ export function renderAdminSettings(container, appState, helpers) {
       btn.textContent = "Resetting...";
 
       try {
-        const hashed = await hashPassword(defaultPassword);
-        await updateRecord("staff_users", userId, { password: hashed });
-
-        await helpers.logActivity?.(
-          "Reset Staff Password",
-          username,
-          `Reset to default (${defaultPassword})`
-        );
-
-        alert(`Password for "${username}" has been reset to: ${defaultPassword}`);
+        await account.sendReset(email);
+        alert(`Reset link sent to ${email}.`);
+        btn.disabled = false;
+        btn.textContent = "Reset Password";
       } catch (err) {
         console.error("Password reset error:", err);
         alert("Failed to reset password: " + (err?.message || err));
