@@ -337,18 +337,28 @@ export async function ensureSeedData() {
   }
 }
 
+// Strips characters that could turn saved text into HTML.
+export function clean(value) {
+  if (typeof value === "string") return value.replace(/[<>"]/g, "");
+  if (Array.isArray(value)) return value.map(clean);
+  if (value && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)]));
+  }
+  return value;
+}
+
 export function subscribeCollection(col, callback) {
   if (isFirebaseConfigured && db) {
     try {
       return onSnapshot(
         collection(db, col),
         (snapshot) => {
-          const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const items = snapshot.docs.map((d) => clean({ id: d.id, ...d.data() }));
           callback(items);
         },
         (err) => {
           console.warn(`Firestore listener error on ${col}:`, err);
-          callback(readLocal(col));
+          callback(clean(readLocal(col)));
         }
       );
     } catch (err) {
@@ -358,7 +368,7 @@ export function subscribeCollection(col, callback) {
 
   if (!listeners[col]) listeners[col] = [];
   listeners[col].push(callback);
-  callback(readLocal(col));
+  callback(clean(readLocal(col)));
 
   return () => {
     listeners[col] = listeners[col].filter((fn) => fn !== callback);
@@ -366,6 +376,7 @@ export function subscribeCollection(col, callback) {
 }
 
 export async function createRecord(col, data) {
+  data = clean(data);
   if (isFirebaseConfigured && db) {
     try {
       const clean = { ...data };
@@ -388,6 +399,7 @@ export async function createRecord(col, data) {
 }
 
 export async function updateRecord(col, id, patch) {
+  patch = clean(patch);
   if (isFirebaseConfigured && db) {
     try {
       await updateDoc(doc(db, col, id), patch);
