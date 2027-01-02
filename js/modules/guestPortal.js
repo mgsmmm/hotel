@@ -1,9 +1,9 @@
 import { createRecord, updateRecord } from "../services/db.js";
 
 const DUMMY_PAYMENT_ACCOUNTS = {
-  "GCash / E-Wallet": {
-    providerLabel: "GCash",
-    accountName: "GCash Surname",
+  "Demo E-Wallet": {
+    providerLabel: "E-Wallet",
+    accountName: "Hotel MS (demo)",
     accountNumber: "0912-345-6789"
   },
   "Bank Transfer": {
@@ -554,13 +554,13 @@ function renderGuestPortalBase(container, state, helpers) {
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Online Deposit Method</label>
               <select id="gb-pay-method" required
                 class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400">
-                <option value="GCash / E-Wallet">GCash / E-Wallet</option>
+                <option value="Demo E-Wallet">Demo E-Wallet</option>
                 <option value="Bank Transfer">Bank Transfer</option>
               </select>
             </div>
             <div>
               <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Reference No. (Optional)</label>
-              <input id="gb-ref" type="text" placeholder="e.g. GCASH-984312"
+              <input id="gb-ref" type="text" placeholder="e.g. DEMO-984312"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slate-700 text-xs text-white focus:outline-none focus:border-sky-400" />
             </div>
           </div>
@@ -1084,7 +1084,7 @@ function renderGuestPortalBase(container, state, helpers) {
       const guestPhone = document.getElementById("gb-phone").value.trim();
       const guestEmail = document.getElementById("gb-email").value.trim();
       const notes = document.getElementById("gb-notes").value.trim();
-      const method = document.getElementById("gb-pay-method")?.value || "GCash / E-Wallet";
+      const method = document.getElementById("gb-pay-method")?.value || "Demo E-Wallet";
       const initialRef = document.getElementById("gb-ref")?.value.trim() || "";
 
       const calc = calculateBillBreakdown({
@@ -1104,14 +1104,14 @@ function renderGuestPortalBase(container, state, helpers) {
         return;
       }
       const picked = [room, ...others.slice(0, qty - 1)];
-      const dummyAcct = DUMMY_PAYMENT_ACCOUNTS[method] || DUMMY_PAYMENT_ACCOUNTS["GCash / E-Wallet"];
+      const dummyAcct = DUMMY_PAYMENT_ACCOUNTS[method] || DUMMY_PAYMENT_ACCOUNTS["Demo E-Wallet"];
 
       helpers.openModal(`
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3">
             <div>
               <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                Test Payment Sandbox
+                Simulation: no real money
               </span>
               <h3 class="text-base font-bold text-white mt-1">Simulated ${dummyAcct.providerLabel} Deposit</h3>
             </div>
@@ -1124,12 +1124,12 @@ function renderGuestPortalBase(container, state, helpers) {
               <span class="font-semibold text-white">${dummyAcct.accountName}</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-slate-400">${method === "Bank Transfer" ? "Account Number" : "GCash Number"}</span>
+              <span class="text-slate-400">${method === "Bank Transfer" ? "Account Number" : "Wallet Number"}</span>
               <span class="font-mono font-semibold text-sky-300">${dummyAcct.accountNumber}</span>
             </div>
             <div class="flex items-center justify-between pt-2 border-t border-slate-800">
               <span class="text-slate-400">Room &amp; Stay</span>
-              <span class="text-slate-200">Room ${room.roomNumber} (${checkIn} → ${checkOut}, ${nights}n)</span>
+              <span class="text-stone-700 dark:text-stone-200">Room ${room.roomNumber} (${checkIn} → ${checkOut}, ${nights}n)</span>
             </div>
             <div class="flex items-center justify-between">
               <span class="text-slate-400">30% Deposit to Pay</span>
@@ -1138,16 +1138,21 @@ function renderGuestPortalBase(container, state, helpers) {
           </div>
 
           <form id="test-pay-confirm-form" class="space-y-3">
+            <div id="sim-code-step" class="hidden">
+              <p class="text-xs mb-1">Demo code: <b id="sim-code"></b>. A real wallet would text this to your phone.</p>
+              <input id="sim-code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Type the 6-digit demo code" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-sm" />
+              <p id="sim-code-error" class="hidden text-xs text-rose-500 mt-1">That code doesn't match.</p>
+            </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-400 mb-1">Test Reference Number (Optional)</label>
               <input id="tp-ref" type="text" value="${initialRef || `TEST-REF-${Date.now().toString().slice(-6)}`}"
                 class="w-full px-3 py-2 rounded-lg bg-obsidian border border-slate-700 text-xs font-mono text-white focus:outline-none focus:border-sky-400" />
             </div>
             <p class="text-[11px] text-slate-400">
-              Simulation only: no real money is transferred. Click <strong class="text-slate-200">Pay &amp; Confirm</strong> to record the 30% deposit and lock your reservation.
+              Simulation only: no real money is transferred. Enter the demo code to record the 30% deposit and reserve your room.
             </p>
             <div class="flex justify-end gap-2 pt-1">
-              <button type="button" id="cancel-test-pay-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer">Cancel</button>
+              <button type="button" id="cancel-test-pay-modal" class="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer">Cancel</button>
               <button type="submit" id="confirm-test-pay-btn" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer">
                 Pay ${fmtMoney(currency, depositPaid * picked.length)} &amp; Confirm
               </button>
@@ -1284,6 +1289,27 @@ function renderGuestPortalBase(container, state, helpers) {
           if (cancelBtn) cancelBtn.disabled = false;
           alert(err?.message || "Failed to record reservation. Please try again.");
         }
+      };
+
+      // Practice wallet step: show a demo code before the payment is recorded.
+      const payForm = document.getElementById("test-pay-confirm-form");
+      const pay = payForm.onsubmit;
+      const payButton = document.getElementById("confirm-test-pay-btn");
+      const simCode = String(Math.floor(100000 + Math.random() * 900000));
+      let codeShown = false;
+      payButton.textContent = "Continue";
+      payForm.onsubmit = (ev) => {
+        ev.preventDefault();
+        if (!codeShown) {
+          codeShown = true;
+          document.getElementById("sim-code").textContent = simCode;
+          document.getElementById("sim-code-step").classList.remove("hidden");
+          payButton.textContent = `Pay ${fmtMoney(currency, depositPaid * picked.length)}`;
+          return;
+        }
+        const ok = document.getElementById("sim-code-input").value.trim() === simCode;
+        document.getElementById("sim-code-error").classList.toggle("hidden", ok);
+        if (ok) pay(ev);
       };
     } catch (outerErr) {
       isSubmittingForm = false;
